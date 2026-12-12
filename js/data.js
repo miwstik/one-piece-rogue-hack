@@ -1,4 +1,4 @@
-// One Piece: Grand Line Roguelike - Core Game Data & Definitions
+// One Piece: Grand Line Roguelike - Core Game Data & Coherent Map Collision Definitions
 
 export const RARITIES = {
   SSR: { label: 'SSR', stars: 5, color: '#fbbf24', glow: 'rgba(251,191,36,0.65)', bg: 'linear-gradient(145deg,#78350f,#d97706,#fef08a)', border: '#fde047' },
@@ -6,10 +6,12 @@ export const RARITIES = {
   R:   { label: 'R',   stars: 3, color: '#60a5fa', glow: 'rgba(96,165,250,0.45)',  bg: 'linear-gradient(145deg,#1e3a8a,#2563eb,#93c5fd)', border: '#93c5fd' },
 };
 
+// Only real sprite-sheet backed characters (Luffy & Zoro variants) — zero fake procedural characters!
 export const CHARACTERS = {
   luffy: {
     id: 'luffy',
     name: 'Monkey D. Luffy',
+    shortName: 'Luffy',
     title: 'Chapeau de Paille',
     rarity: 'SSR',
     role: 'ATTAQUANT',
@@ -18,11 +20,11 @@ export const CHARACTERS = {
     portrait: 'assets/portraits/luffy.png',
     avatar: 'assets/portraits/luffy_avatar.png',
     accent: '#ef4444',
-    baseStats: { hp: 2200, atk: 340, def: 135, crit: 22, spd: 1.05 },
-    growth:    { hp: 105,  atk: 20,  def: 7 },
+    baseStats: { hp: 2300, atk: 365, def: 145, crit: 24, spd: 1.06 },
+    growth:    { hp: 112,  atk: 22,  def: 7 },
     bounty: '1 500 000 000',
     skills: {
-      basic: { name: 'Gomu Gomu no Pistol', icon: 'assets/icons/act_attack.png', desc: 'Combo de coups élastiques à 3 temps + Gatling.' },
+      basic: { name: 'Gomu Gomu no Pistol', icon: 'assets/icons/act_attack.png', desc: 'Combo de coups élastiques à 3 temps + Gatling & Bazooka.' },
       s1:    { name: 'Jet Pistol', icon: 'assets/icons/act_skill1.png', cd: 4.5, desc: 'Poing élastique perforant à longue portée.' },
       s2:    { name: 'Gear Third', icon: 'assets/icons/act_skill2.png', cd: 8.0, desc: 'Poing géant écrasant une large zone avec étourdissement.' },
       ult:   { name: 'Gear Second', icon: 'assets/icons/act_ult.png', desc: 'Transformation vapeur (+40% vitesse, attaques Jet Gatling ultra-rapides).' },
@@ -31,6 +33,7 @@ export const CHARACTERS = {
   zoro: {
     id: 'zoro',
     name: 'Roronoa Zoro',
+    shortName: 'Zoro',
     title: 'Chasseur de Pirates',
     rarity: 'SSR',
     role: 'TRANCHANT',
@@ -39,14 +42,14 @@ export const CHARACTERS = {
     portrait: 'assets/portraits/zoro.png',
     avatar: 'assets/portraits/zoro_avatar.png',
     accent: '#22c55e',
-    baseStats: { hp: 2050, atk: 375, def: 125, crit: 30, spd: 1.08 },
-    growth:    { hp: 96,   atk: 23,  def: 6 },
+    baseStats: { hp: 2150, atk: 395, def: 135, crit: 32, spd: 1.08 },
+    growth:    { hp: 102,  atk: 24,  def: 7 },
     bounty: '1 111 000 000',
     skills: {
       basic: { name: 'Santoryu : Tranche', icon: 'assets/icons/sk_santoryu.png', desc: 'Enchaînement à trois sabres à haut taux de critique.' },
       s1:    { name: 'Tatsumaki', icon: 'assets/icons/perk_bladestorm.png', cd: 5.5, desc: 'Tornade tranchante attirant et lacérant les ennemis.' },
       s2:    { name: '108 Pound Ho', icon: 'assets/icons/sk_ryuo.png', cd: 7.0, desc: 'Onde de lame volante transperçant tous les ennemis.' },
-      ult:   { name: 'Oni Giri', icon: 'assets/icons/sk_conqueror.png', desc: 'Dash éclair traversant les ennemis avec tranches démoniaques différées.' },
+      ult:   { name: 'Oni Giri', icon: 'assets/icons/sk_conqueror.png', desc: 'Dash éclair traversant les ennemis avec tranches démoniaques.' },
     },
   },
   zoro_wano: {
@@ -56,171 +59,44 @@ export const CHARACTERS = {
     title: 'Maître d\'Enma',
     rarity: 'SSR',
     role: 'TRANCHANT / ATTAQUANT',
-    element: 'VENT (HAKI)',
+    element: 'VENT (HAKI DES ROIS)',
     spriteType: 'zoro',
     tint: '#a855f7',
     portrait: 'assets/portraits/zoro_wano_poster.png',
     avatar: 'assets/portraits/zoro_avatar.png',
     accent: '#10b981',
-    baseStats: { hp: 2300, atk: 420, def: 140, crit: 36, spd: 1.12 },
-    growth:    { hp: 110,  atk: 26,  def: 8 },
+    baseStats: { hp: 2380, atk: 435, def: 148, crit: 38, spd: 1.12 },
+    growth:    { hp: 116,  atk: 27,  def: 8 },
     bounty: '1 111 000 000',
     skills: {
       basic: { name: 'Enma : Coupe Royale', icon: 'assets/icons/sk_santoryu.png', desc: 'Tranches infusées au Haki des Rois.' },
-      s1:    { name: 'Kokujo O Tatsumaki', icon: 'assets/icons/perk_bladestorm.png', cd: 5.0, desc: 'Tornade pourpre dévastatrice aspirant les Marines.' },
-      s2:    { name: '1080 Pound Ho', icon: 'assets/icons/sk_ryuo.png', cd: 6.5, desc: 'Double lame d\'énergie déchirant le champ de bataille.' },
+      s1:    { name: 'Kokujo O Tatsumaki', icon: 'assets/icons/perk_bladestorm.png', cd: 5.0, desc: 'Tornade pourpre dévastatrice aspirant les ennemis.' },
+      s2:    { name: '1080 Pound Ho', icon: 'assets/icons/sk_ryuo.png', cd: 6.5, desc: 'Onde de lame d\'énergie déchirant le champ de bataille.' },
       ult:   { name: 'Rengoku Oni Giri', icon: 'assets/icons/sk_conqueror.png', desc: 'Coup ultime démoniaque d\'Enma avec onde de choc massive.' },
     },
   },
-  sanji: {
-    id: 'sanji',
-    name: 'Vinsmoke Sanji',
-    title: 'Jambe Noire',
+  luffy_g2: {
+    id: 'luffy_g2',
+    name: 'Monkey D. Luffy (Gear 2)',
+    shortName: 'Luffy (Gear 2)',
+    title: 'Vapeur Supersonique',
     rarity: 'SR',
-    role: 'COMBATTANT',
-    element: 'FEU (DIABLE)',
-    spriteType: 'sanji',
-    portrait: 'assets/portraits/sanji.png',
-    avatar: 'assets/portraits/sanji.png',
-    accent: '#3b82f6',
-    baseStats: { hp: 1850, atk: 310, def: 120, crit: 26, spd: 1.18 },
-    growth:    { hp: 88,   atk: 18,  def: 6 },
-    bounty: '1 032 000 000',
-    skills: {
-      basic: { name: 'Mouton Shot', icon: 'assets/icons/sk_diable.png', desc: 'Coups de pied rapides enflammés.' },
-      s1:    { name: 'Diable Jambe', icon: 'assets/icons/perk_firefist.png', cd: 5.0, desc: 'Tourbillon de flammes bleues brûlant en zone.' },
-      s2:    { name: 'Sky Walk Drop', icon: 'assets/icons/perk_swift.png', cd: 7.0, desc: 'Saut aérien suivi d\'un impact explosif.' },
-      ult:   { name: 'Ifrit Jambe : Boeuf Burst', icon: 'assets/icons/sk_diable.png', desc: 'Rafale supersonique de coups de pied bleus incandescents.' },
-    },
-  },
-  nami: {
-    id: 'nami',
-    name: 'Nami',
-    title: 'Chatte Voleuse',
-    rarity: 'SR',
-    role: 'SOUTIEN',
-    element: 'FOUDRE',
-    spriteType: 'nami',
-    portrait: 'assets/portraits/nami.png',
-    avatar: 'assets/portraits/nami.png',
-    accent: '#f97316',
-    baseStats: { hp: 1550, atk: 295, def: 95, crit: 24, spd: 1.12 },
-    growth:    { hp: 72,   atk: 19,  def: 5 },
-    bounty: '366 000 000',
-    skills: {
-      basic: { name: 'Clima-Tact', icon: 'assets/icons/sk_clima.png', desc: 'Éclairs guidés à distance.' },
-      s1:    { name: 'Thunderbolt Tempo', icon: 'assets/icons/perk_lightning.png', cd: 5.5, desc: 'Foudre en chaîne sur les ennemis proches.' },
-      s2:    { name: 'Mirage Tempo', icon: 'assets/icons/perk_swift.png', cd: 8.0, desc: 'Esquive et augmente les Berrys obtenus.' },
-      ult:   { name: 'Zeus Breeze Tempo', icon: 'assets/icons/sk_clima.png', desc: 'Orage géant foudroyant toute l\'arène.' },
-    },
-  },
-  chopper: {
-    id: 'chopper',
-    name: 'Tony Tony Chopper',
-    title: 'Médecin de Bord',
-    rarity: 'SR',
-    role: 'SOUTIEN',
-    element: 'SOIN / ZOAN',
-    spriteType: 'chopper',
-    portrait: 'assets/portraits/chopper.png',
-    avatar: 'assets/portraits/chopper.png',
-    accent: '#ec4899',
-    baseStats: { hp: 2150, atk: 240, def: 155, crit: 16, spd: 1.05 },
-    growth:    { hp: 112,  atk: 14,  def: 9 },
-    bounty: '1 000',
-    skills: {
-      basic: { name: 'Heavy Gong', icon: 'assets/icons/act_attack.png', desc: 'Coup de sabot puissant.' },
-      s1:    { name: 'Rumble Heal', icon: 'assets/icons/rel_medkit.png', cd: 7.0, desc: 'Restaure 20% des PV de l\'équipe.' },
-      s2:    { name: 'Guard Point', icon: 'assets/icons/perk_shield.png', cd: 8.0, desc: 'Bouclier absorbant les dégâts.' },
-      ult:   { name: 'Monster Point', icon: 'assets/icons/perk_heavy.png', desc: 'Frappe titanesque repoussant tous les Marines.' },
-    },
-  },
-  ace: {
-    id: 'ace',
-    name: 'Portgas D. Ace',
-    title: 'Poing Ardent',
-    rarity: 'SSR',
-    role: 'ATTAQUANT',
-    element: 'FEU (LOGIA)',
+    role: 'ATTAQUANT / VITESSE',
+    element: 'VAPEUR (GEAR SECOND)',
     spriteType: 'luffy',
-    tint: '#f97316',
-    portrait: 'assets/icons/fruit_mera.png',
-    avatar: 'assets/icons/fruit_mera.png',
-    accent: '#fb923c',
-    baseStats: { hp: 2100, atk: 410, def: 120, crit: 32, spd: 1.12 },
-    growth:    { hp: 98,   atk: 25,  def: 6 },
-    bounty: '550 000 000',
-    skills: {
-      basic: { name: 'Hiken', icon: 'assets/icons/perk_firefist.png', desc: 'Poing de feu explosif.' },
-      s1:    { name: 'Higan', icon: 'assets/icons/act_skill1.png', cd: 4.5, desc: 'Rafale de balles de feu.' },
-      s2:    { name: 'Enkai Hibashira', icon: 'assets/icons/perk_firefist.png', cd: 7.5, desc: 'Colonne de flammes gigantesque.' },
-      ult:   { name: 'Dai Enkai : Entei', icon: 'assets/icons/perk_rage.png', desc: 'Soleil incandescent anéantissant la vague.' },
-    },
-  },
-  law: {
-    id: 'law',
-    name: 'Trafalgar D. Law',
-    title: 'Chirurgien de la Mort',
-    rarity: 'SSR',
-    role: 'TRANCHANT',
-    element: 'OP-OP (ROOM)',
-    spriteType: 'zoro',
-    tint: '#38bdf8',
-    portrait: 'assets/icons/fruit_yami.png',
-    avatar: 'assets/icons/fruit_yami.png',
-    accent: '#38bdf8',
-    baseStats: { hp: 2050, atk: 395, def: 130, crit: 34, spd: 1.10 },
-    growth:    { hp: 95,   atk: 24,  def: 7 },
-    bounty: '3 000 000 000',
-    skills: {
-      basic: { name: 'Kikoku', icon: 'assets/icons/sk_santoryu.png', desc: 'Coups de nodachi spatiaux.' },
-      s1:    { name: 'Takt', icon: 'assets/icons/perk_lightning.png', cd: 5.5, desc: 'Soulève et écrase les ennemis dans la ROOM.' },
-      s2:    { name: 'Injection Shot', icon: 'assets/icons/perk_pierce.png', cd: 6.5, desc: 'Estoc perforant l\'armure.' },
-      ult:   { name: 'ROOM : Gamma Knife', icon: 'assets/icons/sk_conqueror.png', desc: 'Lame d\'énergie interne ignorant toute défense.' },
-    },
-  },
-  usopp: {
-    id: 'usopp',
-    name: 'God Usopp',
-    title: 'Roi des Snipers',
-    rarity: 'R',
-    role: 'TIREUR',
-    element: 'PLANTES / EXPLOSIF',
-    spriteType: 'sanji',
-    tint: '#eab308',
-    portrait: 'assets/icons/rel_goggles.png',
-    avatar: 'assets/icons/rel_goggles.png',
-    accent: '#eab308',
-    baseStats: { hp: 1480, atk: 270, def: 90, crit: 32, spd: 1.06 },
-    growth:    { hp: 70,   atk: 16,  def: 5 },
+    alwaysGear2: true,
+    tint: '#fb7185',
+    portrait: 'assets/portraits/luffy.png',
+    avatar: 'assets/portraits/luffy_avatar.png',
+    accent: '#fb7185',
+    baseStats: { hp: 2080, atk: 390, def: 128, crit: 30, spd: 1.24 },
+    growth:    { hp: 98,   atk: 23,  def: 6 },
     bounty: '500 000 000',
     skills: {
-      basic: { name: 'Bille Explosive', icon: 'assets/icons/act_skill1.png', desc: 'Tir précis à longue portée.' },
-      s1:    { name: 'Impact Wolf', icon: 'assets/icons/perk_heavy.png', cd: 5.5, desc: 'Onde de choc végétale.' },
-      s2:    { name: 'Fire Bird Star', icon: 'assets/icons/perk_firefist.png', cd: 7.0, desc: 'Phénix enflammé perforant.' },
-      ult:   { name: 'Sogeking Barrage', icon: 'assets/icons/act_ult.png', desc: 'Pluie d\'explosifs sur toute la carte.' },
-    },
-  },
-  brook: {
-    id: 'brook',
-    name: 'Soul King Brook',
-    title: 'Fredonneur',
-    rarity: 'R',
-    role: 'TRANCHANT',
-    element: 'GLACE / ÂME',
-    spriteType: 'zoro',
-    tint: '#94a3b8',
-    portrait: 'assets/icons/rel_violin.png',
-    avatar: 'assets/icons/rel_violin.png',
-    accent: '#94a3b8',
-    baseStats: { hp: 1560, atk: 280, def: 98, crit: 28, spd: 1.22 },
-    growth:    { hp: 74,   atk: 17,  def: 5 },
-    bounty: '383 000 000',
-    skills: {
-      basic: { name: 'Soul Solid', icon: 'assets/icons/sk_santoryu.png', desc: 'Estocades glacées rapides.' },
-      s1:    { name: 'Aubade Coup Droit', icon: 'assets/icons/perk_pierce.png', cd: 5.0, desc: 'Lame de glace perçante.' },
-      s2:    { name: 'Party Music', icon: 'assets/icons/rel_violin.png', cd: 7.5, desc: 'Ralentit les ennemis autour.' },
-      ult:   { name: 'Hanauta Sancho : Yahazu Giri', icon: 'assets/icons/sk_santoryu.png', desc: 'Tranche instantanée glaciale.' },
+      basic: { name: 'Jet Gatling', icon: 'assets/icons/act_attack.png', desc: 'Rafale ultra-rapide de coups de poing supersoniques.' },
+      s1:    { name: 'Jet Pistol', icon: 'assets/icons/act_skill1.png', cd: 3.8, desc: 'Frappe éclair perforante à très courte recharge.' },
+      s2:    { name: 'Jet Bazooka', icon: 'assets/icons/act_skill2.png', cd: 6.8, desc: 'Double paume propulsant et étourdissant la vague.' },
+      ult:   { name: 'Red Hawk Overdrive', icon: 'assets/icons/act_ult.png', desc: 'Déchaîne la pleine puissance du Gear Second en zone.' },
     },
   },
 };
@@ -229,39 +105,38 @@ export const RELICS = [
   { id: 'strawhat',  name: 'Chapeau de Paille',     rarity: 'SSR', icon: 'assets/icons/rel_strawhat.png',  bonus: { hp: 850, atk: 120, crit: 6 }, desc: '+850 PV, +120 ATK, +6% CRIT. Symbole du futur Roi des Pirates.' },
   { id: 'bandana',   name: 'Bandeau Noir de Zoro',  rarity: 'SSR', icon: 'assets/icons/rel_bandana.png',   bonus: { atk: 185, crit: 12 },         desc: '+185 ATK, +12% CRIT. Déchaîne la concentration du sabreur.' },
   { id: 'logpose',   name: 'Log Pose Doré',         rarity: 'SR',  icon: 'assets/icons/rel_logpose.png',   bonus: { hp: 480, def: 65, crit: 5 },  desc: '+480 PV, +65 DEF, +5% CRIT. Guide vers les trésors de Grand Line.' },
-  { id: 'goggles',   name: 'Lunettes d\'Usopp',     rarity: 'SR',  icon: 'assets/icons/rel_goggles.png',   bonus: { atk: 115, crit: 10 },         desc: '+115 ATK, +10% CRIT. Précision absolue sur les points faibles.' },
-  { id: 'sanji_pan', name: 'Poêle de Sanji',        rarity: 'SR',  icon: 'assets/icons/rel_sanji_pan.png', bonus: { hp: 620, atk: 85, def: 45 },  desc: '+620 PV, +85 ATK, +45 DEF. Soigne légèrement après chaque vague.' },
-  { id: 'medkit',    name: 'Trousse de Chopper',    rarity: 'SR',  icon: 'assets/icons/rel_medkit.png',    bonus: { hp: 920, def: 80 },           desc: '+920 PV, +80 DEF. Régénération renforcée en combat.' },
+  { id: 'goggles',   name: 'Lunettes de Sniper',    rarity: 'SR',  icon: 'assets/icons/rel_goggles.png',   bonus: { atk: 115, crit: 10 },         desc: '+115 ATK, +10% CRIT. Précision absolue sur les points faibles.' },
+  { id: 'sanji_pan', name: 'Festin du Cuistot',     rarity: 'SR',  icon: 'assets/icons/rel_sanji_pan.png', bonus: { hp: 620, atk: 85, def: 45 },  desc: '+620 PV, +85 ATK, +45 DEF. Soigne légèrement après chaque vague.' },
+  { id: 'medkit',    name: 'Trousse de Bord',       rarity: 'SR',  icon: 'assets/icons/rel_medkit.png',    bonus: { hp: 920, def: 80 },           desc: '+920 PV, +80 DEF. Régénération renforcée en combat.' },
   { id: 'cola',      name: 'Bouteille de Cola',     rarity: 'R',   icon: 'assets/icons/rel_cola.png',      bonus: { atk: 90, def: 35 },           desc: '+90 ATK, +35 DEF. Charge d\'Ultime +15% plus rapide.' },
   { id: 'book',      name: 'Livre d\'Ohara',        rarity: 'R',   icon: 'assets/icons/rel_book.png',      bonus: { hp: 380, atk: 75, crit: 4 },  desc: '+380 PV, +75 ATK, +4% CRIT. Augmente l\'EXP gagnée en run.' },
-  { id: 'violin',    name: 'Violon de Brook',       rarity: 'R',   icon: 'assets/icons/rel_violin.png',    bonus: { atk: 80, crit: 8 },           desc: '+80 ATK, +8% CRIT. Booste la vitesse de déplacement.' },
+  { id: 'violin',    name: 'Violon des Mers',       rarity: 'R',   icon: 'assets/icons/rel_violin.png',    bonus: { atk: 80, crit: 8 },           desc: '+80 ATK, +8% CRIT. Booste la vitesse de déplacement.' },
 ];
 
 export const BANNERS = [
   {
     id: 'strawhat_event',
     name: 'ÉVÉNEMENT : ÉQUIPAGE DU CHAPEAU DE PAILLE',
-    subtitle: 'Taux augmenté : Roronoa Zoro (Wano) & Luffy SSR',
+    subtitle: 'Taux augmenté : Roronoa Zoro (Wano) & Luffy Gear 2',
     featuredId: 'zoro_wano',
     bannerColor: 'linear-gradient(135deg,#78350f,#b45309,#451a03)',
-    ssrPool: ['zoro_wano', 'luffy', 'zoro', 'ace', 'law'],
-    srPool: ['sanji', 'nami', 'chopper'],
-    rPool: ['usopp', 'brook'],
+    ssrPool: ['zoro_wano', 'luffy', 'zoro'],
+    srPool: ['luffy_g2'],
+    rPool: ['luffy_g2', 'luffy', 'zoro'],
   },
   {
     id: 'standard',
     name: 'RECRUTEMENT STANDARD : GRAND LINE',
-    subtitle: 'Tous les pirates de la Mer Nouvelle',
+    subtitle: 'Monkey D. Luffy & Roronoa Zoro (Éveil & Fragments)',
     featuredId: 'luffy',
     bannerColor: 'linear-gradient(135deg,#0f172a,#1e40af,#0c4a6e)',
-    ssrPool: ['luffy', 'zoro', 'ace', 'law', 'zoro_wano'],
-    srPool: ['sanji', 'nami', 'chopper'],
-    rPool: ['usopp', 'brook'],
+    ssrPool: ['luffy', 'zoro', 'zoro_wano'],
+    srPool: ['luffy_g2'],
+    rPool: ['luffy_g2', 'zoro', 'luffy'],
   },
 ];
 
 export const BLESSINGS = [
-  // Exact 3 signature perks from user specification (guaranteed to appear first wave!)
   {
     id: 'haki_armement',
     rarity: 'ÉPIQUE',
@@ -363,10 +238,12 @@ export const BLESSINGS = [
     tag: 'BUTIN · BERRYS',
     icon: 'assets/icons/perk_berry.png',
     desc: '+60% Berrys collectés durant la run et aimant à butin étendu.',
-    effect: { berryMult: 0.60, lootMagnet: 90 },
+    effect: { berryMult: 0.60, lootMagnet: 120 },
   },
 ];
 
+// World size is 2688 x 1512 (enlarged 2.625x isometric battlefields!)
+// walkPolys and obstacles use normalized 0..100 percentages matching the actual floor/bridges/walls of each map.
 export const STAGES = [
   {
     id: 'marineford',
@@ -380,13 +257,41 @@ export const STAGES = [
     stageNum: '14 / 20',
     ambient: 'embers',
     enemyStyle: 'marine',
-    bossName: 'AMIRAL AKAINU',
-    bossTitle: 'Chien Rouge de la Marine',
+    bossName: 'COMMANDANT DE LA MARINE',
+    bossSpriteKey: 'marine_swordsman',
+    bossAura: '#ef4444',
     rewardBerrys: 12500,
     rewardGems: 180,
-    // Playable isometric bounds (normalized 0..1 of world 1536x864)
-    bounds: { minX: 290, maxX: 1230, minY: 225, maxY: 675 },
-    desc: 'Infiltrez la forteresse de la Marine entre navires de guerre et banquise.',
+    spawn: [47, 53],
+    walkPolys: [
+      // Central Stone Fortress Plaza (strictly clear of the inner water canal)
+      [[31,48], [42,41], [48,46], [53,51], [65,60], [60,68], [49,66], [37,58]],
+      // Central Grand Stairs
+      [[48,47], [53,41], [57,44], [52,51]],
+      // Upper Marine Courtyard (in front of MARINE gate, strictly clear of moat dropoff)
+      [[49,36], [56,30], [72,41], [67,46], [54,41]],
+      // Upper-Right Stone Terrace
+      [[69,38], [80,34], [84,39], [74,46]],
+      // Wooden Arch Bridge
+      [[38,29], [46,24], [49,28], [41,34]],
+      // Upper-Left Dock Courtyard
+      [[21,36], [32,27], [41,33], [30,42]],
+      // Right Rampart Stairs
+      [[74,44], [81,43], [84,54], [77,56]],
+      // Lower-Right Dirt Path & Bridge
+      [[65,68], [80,55], [87,60], [73,74], [62,73]],
+      // Lower-Center Stairs to Dirt Path
+      [[62,62], [68,61], [70,68], [65,71]],
+      // Main Front Iron Gate Passage
+      [[32,57], [38,61], [34,66], [29,62]],
+      // Harbor Stone Quay (strictly inside pier, clear of water/boats)
+      [[22,63], [31,59], [43,73], [35,80]],
+    ],
+    obstacles: [
+      { x: 42.5, y: 49.5, r: 2.3 }, // Sandbag bunker NW
+      { x: 51.5, y: 57.5, r: 2.4 }, // Sandbag bunker SE
+    ],
+    desc: 'Infiltrez la forteresse de la Marine entre docks, ponts et remparts glacés.',
   },
   {
     id: 'sabaody',
@@ -400,12 +305,44 @@ export const STAGES = [
     stageNum: '8 / 20',
     ambient: 'bubbles',
     enemyStyle: 'sabaody',
-    bossName: 'PACIFISTA PX-0',
-    bossTitle: 'Arme Humaine de Vegapunk',
+    bossName: 'CAPITAINE FUSILIER ÉLITE',
+    bossSpriteKey: 'marine_rifleman',
+    bossAura: '#f59e0b',
     rewardBerrys: 16800,
     rewardGems: 240,
-    bounds: { minX: 240, maxX: 1280, minY: 230, maxY: 685 },
-    desc: 'Traversez les racines de mangroves et les bulles géantes face aux Pacifistas.',
+    spawn: [44, 52],
+    walkPolys: [
+      // Center Tavern Wooden Deck & Courtyard
+      [[30,49], [44,41], [63,51], [61,60], [42,62], [29,54]],
+      // North Stairs to Fairground
+      [[48,38], [56,27], [60,30], [52,41]],
+      // North Fairground Plaza
+      [[52,20], [66,15], [73,23], [60,29]],
+      // East Suspension Bridge
+      [[60,48], [72,39], [76,43], [65,52]],
+      // Upper-Right Mangrove Clearing
+      [[69,29], [86,28], [91,37], [76,43], [69,36]],
+      // Lower East Bridge
+      [[59,60], [72,66], [69,71], [57,64]],
+      // South-East Mangrove Clearing
+      [[68,69], [85,62], [93,68], [76,80], [66,76]],
+      // East Connecting Stairs
+      [[82,45], [87,44], [89,55], [83,56]],
+      // East-Mid Landing
+      [[82,55], [92,57], [90,65], [81,63]],
+      // Root Ramp down to SW Boardwalk
+      [[31,60], [38,59], [35,74], [26,74]],
+      // SW Boardwalk
+      [[14,75], [37,72], [40,82], [17,85]],
+      // South Wooden Boardwalk Bridge
+      [[38,81], [70,79], [69,87], [40,87]],
+    ],
+    obstacles: [
+      { x: 41.5, y: 41.5, r: 4.8 }, // Main Tavern Building
+      { x: 55.5, y: 45.0, r: 3.4 }, // Side Cottage
+      { x: 48.5, y: 55.5, r: 1.7 }, // Bubble Machine
+    ],
+    desc: 'Traversez les racines de mangroves, pontons et ponts suspendus sous les bulles.',
   },
   {
     id: 'wano',
@@ -419,19 +356,48 @@ export const STAGES = [
     stageNum: '18 / 20',
     ambient: 'sakura',
     enemyStyle: 'wano',
-    bossName: 'EMPEREUR KAIDO',
-    bossTitle: 'La Créature la Plus Forte du Monde',
+    bossName: 'CAPITAINE PIRATE LÉGENDAIRE',
+    bossSpriteKey: 'pirate_swordsman',
+    bossAura: '#a855f7',
     rewardBerrys: 24000,
     rewardGems: 320,
-    bounds: { minX: 280, maxX: 1220, minY: 215, maxY: 670 },
-    desc: 'Franchissez les torii et les ponts féodaux sous une pluie de sakura jusqu\'au palais.',
+    spawn: [50, 56],
+    walkPolys: [
+      // Lower Village Road (clear of roofs)
+      [[13,86], [26,76], [36,86], [22,93]],
+      // 3 Red Wooden Bridges across River
+      [[13,62], [20,58], [22,62], [16,66]],
+      [[25,74], [33,70], [36,74], [28,79]],
+      [[37,86], [44,82], [47,86], [40,91]],
+      // Riverbank Lower Road
+      [[17,64], [38,56], [56,74], [47,85], [32,74]],
+      // Central Grand Processional Road (through both Red Torii Gates)
+      [[35,62], [68,36], [73,41], [41,68]],
+      // Middle-Left Training Courtyard
+      [[24,45], [46,29], [56,37], [37,55], [27,50]],
+      // Left Stairs down to Riverbank
+      [[25,51], [31,48], [33,53], [28,57]],
+      // Middle-Right Courtyard (inside wooden palisades)
+      [[49,61], [64,51], [82,58], [66,72], [53,65]],
+      // Upper Pagoda Grand Stone Plaza
+      [[59,29], [77,17], [88,28], [74,39]],
+      // Upper-Left Garden Path
+      [[55,22], [69,15], [73,20], [60,27]],
+    ],
+    obstacles: [
+      { x: 74.5, y: 21.5, r: 2.1 }, // Brazier N
+      { x: 84.5, y: 29.0, r: 2.1 }, // Brazier E
+      { x: 74.5, y: 37.5, r: 2.1 }, // Brazier S
+      { x: 46.0, y: 44.0, r: 3.1 }, // Hay & Wooden Wall Barrier
+    ],
+    desc: 'Franchissez les ponts rouges et les portes torii sous une pluie de sakura.',
   },
 ];
 
 export const SHOP_ITEMS = [
   { id: 'meat_pack',   name: 'Festin de Viande (+50 Endurance)', icon: 'assets/icons/meat_feast.png',   currency: 'gems',   price: 120,  type: 'stamina', amount: 50,    desc: 'Restaure 50 points d\'endurance pour relancer l\'aventure.' },
   { id: 'berry_chest', name: 'Coffre de Berrys (+50 000)',       icon: 'assets/icons/berry_chest.png',  currency: 'gems',   price: 200,  type: 'berrys',  amount: 50000, desc: 'Un coffre rempli de Berrys pour améliorer votre équipage.' },
-  { id: 'gomu_fruit',  name: 'Fruit Gomu Gomu (+500 EXP Crew)',  icon: 'assets/icons/fruit_gomu.png',   currency: 'berrys', price: 15000, type: 'xp_scroll', amount: 5,   desc: 'Accorde 5 Parchemins d\'Entraînement Pirate.' },
+  { id: 'gomu_fruit',  name: 'Fruit Gomu Gomu (+5 Parchemins)',  icon: 'assets/icons/fruit_gomu.png',   currency: 'berrys', price: 15000, type: 'xp_scroll', amount: 5,   desc: 'Accorde 5 Parchemins d\'Entraînement Pirate.' },
   { id: 'mera_fruit',  name: 'Fruit Mera Mera (+300 Gemmes)',    icon: 'assets/icons/fruit_mera.png',   currency: 'berrys', price: 45000, type: 'gems',    amount: 300,   desc: 'Échangez votre trésor contre 300 Gemmes Arc-en-ciel.' },
   { id: 'gacha_chest', name: 'Coffre Légendaire (Relique)',      icon: 'assets/icons/chest_legend.png', currency: 'gems',   price: 450,  type: 'relic_box', amount: 1,   desc: 'Débloque une relique pirate aléatoire pour votre équipage.' },
 ];

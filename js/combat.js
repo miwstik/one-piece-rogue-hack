@@ -1,8 +1,20 @@
 // 2.5D Isometric Action Roguelike Combat Engine
+// Enlarged 2688x1512 battlefields with coherent polygon & obstacle collision physics!
 import { CHARACTERS, STAGES } from './data.js';
 
-const WORLD_W = 1536;
-const WORLD_H = 864;
+const WORLD_W = 2688;
+const WORLD_H = 1512;
+
+function pointInPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1];
+    const xj = poly[j][0], yj = poly[j][1];
+    const intersect = ((yi > y) !== (yj > y)) && (x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
 
 export class CombatEngine {
   constructor(canvas, minimapCanvas, sprites, audio, storage, callbacks) {
@@ -20,7 +32,6 @@ export class CombatEngine {
     this.rafId = null;
     this.lastTime = 0;
 
-    // Input state
     this.joyVec = { x: 0, y: 0 };
     this.keys = new Set();
     this.attackHeld = false;
@@ -50,27 +61,153 @@ export class CombatEngine {
     this.joyVec.y = y;
   }
 
+  // --- COHERENT STAGE COLLISION GEOMETRY ---
+  buildStageCollision(stage) {
+    this.walkPolys = (stage.walkPolys || []).map(poly =>
+      poly.map(([px, py]) => [px * WORLD_W / 100, py * WORLD_H / 100])
+    );
+    this.obstacles = (stage.obstacles || []).map(o => ({
+      x: o.x * WORLD_W / 100,
+      y: o.y * WORLD_H / 100,
+      rx: o.r * WORLD_W / 100,
+      ry: o.r * WORLD_W / 100 * 0.65,
+    }));
+    // Compute bounding box of walkable area for fast random sampling
+    let minX = WORLD_W, maxX = 0, minY = WORLD_H, maxY = 0;
+    for (const poly of this.walkPolys) {
+      for (const [x, y] of poly) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    this.walkBounds = { minX, maxX, minY, maxY };
+  }
+
+  pointWalkable(x, y) {
+    if (x < 30 || x > WORLD_W - 30 || y < 30 || y > WORLD_H - 30) return false;
+    for (const o of this.obstacles) {
+      const dx = (x - o.x) / o.rx;
+      const dy = (y - o.y) / o.ry;
+      if (dx * dx + dy * dy < 1) return false;
+    }
+    for (const poly of this.walkPolys) {
+      if (pointInPoly(x, y, poly)) return true;
+    }
+    return false;
+  }
+
+  isWalkable(x, y) {
+    // Check center plus small isometric foot footprint so shadows never bleed into water/walls
+    return this.pointWalkable(x, y)
+      && this.pointWalkable(x - 14, y)
+      && this.pointWalkable(x + 14, y)
+      && this.pointWalkable(x, y - 8)
+      && this.pointWalkable(x, y + 8);
+  }
+
+  // Smooth wall-sliding movement against isometric walls, water edges, and obstacles
+  moveEntity(ent, dx, dy) {
+    const nx = ent.x + dx;
+    const ny = ent.y + dy;
+    if (this.isWalkable(nx, ny)) {
+      ent.x = nx;
+      ent.y = ny;
+      return true;
+    }
+    // Try sliding along X only or Y only
+    if (Math.abs(dx) > 0.01 && this.isWalkable(nx, ent.y)) {
+      ent.x = nx;
+      return true;
+    }
+    if (Math.abs(dy) > 0.01 && this.isWalkable(ent.x, ny)) {
+      ent.y = ny;
+      return true;
+    }
+    // Try isometric diagonal wall slide (2:1 isometric wall angles!)
+    const step = Math.hypot(dx, dy);
+    if (step > 0.05) {
+      const diagDirs = [
+        [0.894, 0.447], [-0.894, -0.447],
+        [0.894, -0.447], [-0.894, 0.447],
+      ];
+      let bestScore = 0.2;
+      let bestMove = null;
+      for (const [ux, uy] of diagDirs) {
+        const dot = (dx * ux + dy * uy) / step;
+        if (dot > bestScore) {
+          const tx = ent.x + ux * step * dot * 0.85;
+          const ty = ent.y + uy * step * dot * 0.85;
+          if (this.isWalkable(tx, ty)) {
+            bestScore = dot;
+            bestMove = [tx, ty];
+          }
+        }
+      }
+      if (bestMove) {
+        ent.x = bestMove[0];
+        ent.y = bestMove[1];
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Safe sub-stepped dash/lunge/knockback that respects walls & water
+  stepMoveEntity(ent, totalDx, totalDy, steps = 8) {
+    const sx = totalDx / steps;
+    const sy = totalDy / steps;
+    for (let i = 0; i < steps; i++) {
+      if (!this.moveEntity(ent, sx, sy)) break;
+    }
+  }
+
+  sampleWalkablePoint(refX, refY, minDist = 180, maxDist = 560) {
+    // First try sampling near the player so enemies join combat briskly across walkable ground
+    for (let i = 0; i < 60; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = minDist + Math.random() * (maxDist - minDist);
+      const x = refX + Math.cos(ang) * dist;
+      const y = refY + Math.sin(ang) * dist * 0.72;
+      if (this.isWalkable(x, y)) return { x, y };
+    }
+    // Fallback anywhere inside walkable bounds
+    const b = this.walkBounds;
+    for (let i = 0; i < 80; i++) {
+      const x = b.minX + Math.random() * (b.maxX - b.minX);
+      const y = b.minY + Math.random() * (b.maxY - b.minY);
+      if (this.isWalkable(x, y) && Math.hypot(x - refX, y - refY) >= minDist * 0.7) {
+        return { x, y };
+      }
+    }
+    return { x: refX + 60, y: refY };
+  }
+
   startRun(stageId) {
     const stage = STAGES.find(s => s.id === stageId) || STAGES[0];
     this.stage = stage;
+    this.buildStageCollision(stage);
+
     this.time = 0;
     this.hitstop = 0;
     this.shake = 0;
     this.darkenOverlay = 0;
     this.cutin = null;
 
-    // Active crew setup
     const crewIds = this.storage.state.activeCrew.length ? [...this.storage.state.activeCrew] : ['luffy', 'zoro'];
     this.crewIds = crewIds;
     this.activeIdx = 0;
     const activeId = crewIds[0];
     const stats = this.storage.getCharStats(activeId);
+    const spawnX = (stage.spawn?.[0] || 48) * WORLD_W / 100;
+    const spawnY = (stage.spawn?.[1] || 54) * WORLD_H / 100;
 
     this.player = {
       id: activeId,
       def: CHARACTERS[activeId],
-      x: (stage.bounds.minX + stage.bounds.maxX) * 0.45,
-      y: (stage.bounds.minY + stage.bounds.maxY) * 0.56,
+      x: spawnX,
+      y: spawnY,
       z: 0,
       vz: 0,
       facing: 1,
@@ -81,7 +218,7 @@ export class CombatEngine {
       atk: stats.atk,
       defStat: stats.def,
       crit: stats.crit,
-      baseSpd: 215 * stats.spd,
+      baseSpd: 260 * stats.spd,
       anim: 'idle',
       animTime: 0,
       actionLock: 0,
@@ -91,8 +228,8 @@ export class CombatEngine {
       dashCd: 0,
       s1Cd: 0,
       s2Cd: 0,
-      ultCharge: 45, // Start with 45% ult so players can experience Gear Second / Oni Giri quickly!
-      ultActiveTimer: 0, // Gear Second duration
+      ultCharge: 45,
+      ultActiveTimer: 0,
       assistCd: 0,
       hitFlash: 0,
       reviveUsed: false,
@@ -100,7 +237,6 @@ export class CombatEngine {
       hitCountForLightning: 0,
     };
 
-    // Roguelike buffs accumulated in run
     this.blessings = [];
     this.mods = {
       atkMult: 1,
@@ -122,10 +258,9 @@ export class CombatEngine {
       waveHeal: 0,
       ultCharge: 1,
       berryMult: 1,
-      lootMagnet: 110,
+      lootMagnet: 135,
     };
 
-    // Run stats
     this.wave = 1;
     this.maxWaves = stage.waves;
     this.combo = 0;
@@ -197,13 +332,13 @@ export class CombatEngine {
 
   initAmbient() {
     this.ambientParticles = [];
-    for (let i = 0; i < 28; i++) {
+    for (let i = 0; i < 42; i++) {
       this.ambientParticles.push({
         x: Math.random() * WORLD_W,
         y: Math.random() * WORLD_H,
-        r: 3 + Math.random() * 8,
-        vx: (Math.random() - 0.5) * 24,
-        vy: this.stage.ambient === 'bubbles' ? -18 - Math.random() * 20 : 18 + Math.random() * 22,
+        r: 3 + Math.random() * 9,
+        vx: (Math.random() - 0.5) * 28,
+        vy: this.stage.ambient === 'bubbles' ? -20 - Math.random() * 24 : 20 + Math.random() * 24,
         phase: Math.random() * Math.PI * 2,
       });
     }
@@ -211,13 +346,10 @@ export class CombatEngine {
 
   spawnProps() {
     this.props = [];
-    const b = this.stage.bounds;
-    for (let i = 0; i < 8; i++) {
-      const px = b.minX + 90 + Math.random() * (b.maxX - b.minX - 180);
-      const py = b.minY + 70 + Math.random() * (b.maxY - b.minY - 140);
-      if (Math.hypot(px - this.player.x, py - this.player.y) < 120) continue;
+    for (let i = 0; i < 12; i++) {
+      const pt = this.sampleWalkablePoint(this.player.x, this.player.y, 130, 820);
       this.props.push({
-        x: px, y: py,
+        x: pt.x, y: pt.y,
         type: i % 2 === 0 ? 'barrel' : 'crate',
         hp: 3, maxHp: 3, hitFlash: 0,
       });
@@ -231,7 +363,6 @@ export class CombatEngine {
     this.waveKilled = 0;
     this.waveClearDelay = 0;
 
-    // Wave start shield / heal blessings
     if (this.mods.shieldPct > 0) {
       this.player.shield = Math.min(this.player.maxShield, this.player.shield + Math.round(this.player.maxHp * this.mods.shieldPct));
     }
@@ -239,43 +370,36 @@ export class CombatEngine {
       this.healPlayer(this.mods.waveHeal);
     }
 
-    const b = this.stage.bounds;
     const stageMult = this.stage.id === 'marineford' ? 1.0 : this.stage.id === 'sabaody' ? 1.25 : 1.5;
     const scale = stageMult * (1 + (waveNum - 1) * 0.22);
 
     const addEnemy = (kind) => {
-      // Spawn at edges away from player
-      let ex, ey, tries = 0;
-      do {
-        ex = b.minX + 50 + Math.random() * (b.maxX - b.minX - 100);
-        ey = b.minY + 50 + Math.random() * (b.maxY - b.minY - 100);
-        tries++;
-      } while (Math.hypot(ex - this.player.x, ey - this.player.y) < 200 && tries < 12);
-
+      const pt = this.sampleWalkablePoint(this.player.x, this.player.y, 200, 560);
       const isBoss = kind === 'boss';
       const isCap = kind === 'captain';
-      const isRanged = kind === 'marine_rifleman' || kind === 'pirate_pistol';
-      const baseHp = isBoss ? 8600 : isCap ? 2100 : isRanged ? 880 : 1150;
-      const baseAtk = isBoss ? 340 : isCap ? 190 : isRanged ? 150 : 125;
       const spriteKey = isBoss
-        ? null
+        ? (this.stage.bossSpriteKey || 'marine_swordsman')
         : isCap
           ? (this.stage.enemyStyle === 'marine' ? 'marine_swordsman' : 'pirate_swordsman')
           : kind;
+      const isRanged = spriteKey === 'marine_rifleman' || spriteKey === 'pirate_pistol';
+      const baseHp = isBoss ? 8800 : isCap ? 2150 : isRanged ? 900 : 1180;
+      const baseAtk = isBoss ? 340 : isCap ? 190 : isRanged ? 150 : 125;
 
       const e = {
         id: Math.random().toString(36).slice(2),
         kind,
         spriteKey,
+        bossAura: isBoss ? this.stage.bossAura : null,
         isRanged,
         stageStyle: this.stage.enemyStyle,
-        x: ex, y: ey, z: 0, vx: 0, vy: 0,
-        facing: ex > this.player.x ? -1 : 1,
+        x: pt.x, y: pt.y, z: 0, vx: 0, vy: 0,
+        facing: pt.x > this.player.x ? -1 : 1,
         hp: Math.round(baseHp * scale),
         maxHp: Math.round(baseHp * scale),
         atk: Math.round(baseAtk * scale),
-        spd: isBoss ? 115 : isCap ? 128 : isRanged ? 98 : 138,
-        radius: isBoss ? 38 : isCap ? 26 : 20,
+        spd: isBoss ? 132 : isCap ? 148 : isRanged ? 115 : 158,
+        radius: isBoss ? 42 : isCap ? 28 : 22,
         state: 'move',
         animTime: Math.random() * 2,
         atkCd: 0.9 + Math.random() * 1.1,
@@ -367,7 +491,7 @@ export class CombatEngine {
 
   // --- PLAYER ACTIONS ---
   faceNearestEnemy() {
-    let best = null, bestD = 320;
+    let best = null, bestD = 360;
     for (const e of this.enemies) {
       const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
       if (d < bestD) { bestD = d; best = e; }
@@ -385,7 +509,7 @@ export class CombatEngine {
     if (p.actionLock > 0.04) return;
 
     const target = this.faceNearestEnemy();
-    const isGear2 = p.def.spriteType === 'luffy' && p.ultActiveTimer > 0;
+    const isGear2 = p.def.spriteType === 'luffy' && (p.ultActiveTimer > 0 || p.def.alwaysGear2);
     const isSword = p.def.spriteType === 'zoro';
 
     p.comboStep = (p.comboStep + 1) % 4;
@@ -402,32 +526,26 @@ export class CombatEngine {
         p.actionLock = (p.comboStep >= 2 ? 0.34 : 0.24) / spd;
         this.audio.punch(p.comboStep === 3);
       }
-    } else if (isSword) {
+    } else {
       p.anim = p.comboStep === 3 ? 'poundho' : 'attack';
       p.actionLock = 0.25 / spd;
       this.audio.slash(p.comboStep === 3);
-    } else {
-      p.anim = 'attack';
-      p.actionLock = 0.24 / spd;
-      this.audio.punch(false);
     }
     p.animTime = 0;
 
-    // Lunge forward slightly
+    // Collision-safe lunge forward
     const dx = target ? (target.x - p.x) : p.facing * 50;
     const dy = target ? (target.y - p.y) : 0;
     const dist = Math.hypot(dx, dy) || 1;
-    p.x = Math.max(this.stage.bounds.minX, Math.min(this.stage.bounds.maxX, p.x + (dx / dist) * 14));
-    p.y = Math.max(this.stage.bounds.minY, Math.min(this.stage.bounds.maxY, p.y + (dy / dist) * 8));
+    this.stepMoveEntity(p, (dx / dist) * 16, (dy / dist) * 10, 3);
 
-    const range = isGear2 ? 145 : p.comboStep >= 2 ? 125 : 102;
+    const range = isGear2 ? 155 : p.comboStep >= 2 ? 135 : 112;
     const mult = (p.comboStep === 3 ? 1.45 : p.comboStep === 2 ? 1.2 : 1.0) * (isGear2 ? 1.35 : 1);
     const cx = p.x + p.facing * (range * 0.48);
     const cy = p.y;
 
-    // Visual slash / punch arc
     this.slashes.push({
-      x: cx, y: cy - 22,
+      x: cx, y: cy - 24,
       facing: p.facing,
       kind: isSword ? 'sword' : isGear2 ? 'jet_punch' : (p.comboStep === 2 ? 'gatling' : 'punch'),
       radius: range * 0.65,
@@ -441,7 +559,6 @@ export class CombatEngine {
       isBasic: true,
     });
 
-    // Armament Haki shockwave visual
     if (this.mods.shockwaveStun > 0) {
       this.slashes.push({
         x: cx, y: cy - 10, facing: p.facing, kind: 'ring',
@@ -462,27 +579,23 @@ export class CombatEngine {
     p.animTime = 0;
 
     if (p.def.spriteType === 'zoro') {
-      // TATSUMAKI: Spinning green tornado pulling enemies in!
       p.anim = 'tatsumaki';
       this.audio.slash(true);
       this.shake = Math.max(this.shake, 9);
       this.slashes.push({
         x: p.x, y: p.y - 20, facing: p.facing, kind: 'tornado',
-        radius: 155, color: p.def.tint || '#22c55e', life: 0.65, maxLife: 0.65,
+        radius: 170, color: p.def.tint || '#22c55e', life: 0.65, maxLife: 0.65,
       });
-      // Pull enemies inward + damage
       for (const e of this.enemies) {
         const d = Math.hypot(e.x - p.x, e.y - p.y);
-        if (d < 210) {
-          e.x += (p.x - e.x) * 0.42;
-          e.y += (p.y - e.y) * 0.42;
+        if (d < 230) {
+          this.stepMoveEntity(e, (p.x - e.x) * 0.42, (p.y - e.y) * 0.42, 4);
         }
       }
-      this.dealAreaDamage(p.x, p.y, 165, 2.35 * this.mods.skillMult, { knockback: 50, stun: 0.8, isSkill: true });
-      this.spawnPopText(p.x, p.y - 75, 'TATSUMAKI !', '#4ade80', true);
-    } else if (p.def.spriteType === 'luffy') {
-      // JET PISTOL: Long-range piercing stretch punch projectile!
-      p.anim = p.ultActiveTimer > 0 ? 'g2_pistol' : 'attack';
+      this.dealAreaDamage(p.x, p.y, 180, 2.35 * this.mods.skillMult, { knockback: 50, stun: 0.8, isSkill: true });
+      this.spawnPopText(p.x, p.y - 78, 'TATSUMAKI !', '#4ade80', true);
+    } else {
+      p.anim = (p.ultActiveTimer > 0 || p.def.alwaysGear2) ? 'g2_pistol' : 'attack';
       this.audio.punch(true);
       this.shake = Math.max(this.shake, 7);
       const ang = target ? Math.atan2(target.y - p.y, target.x - p.x) : (p.facing > 0 ? 0 : Math.PI);
@@ -491,27 +604,16 @@ export class CombatEngine {
         kind: 'jet_pistol',
         x: p.x + Math.cos(ang) * 28,
         y: p.y + Math.sin(ang) * 18,
-        vx: Math.cos(ang) * 680,
-        vy: Math.sin(ang) * 440,
-        radius: 34,
+        vx: Math.cos(ang) * 740,
+        vy: Math.sin(ang) * 480,
+        radius: 36,
         mult: 2.4 * this.mods.skillMult,
         pierce: true,
         hitSet: new Set(),
         color: '#f97316',
-        life: 0.55,
+        life: 0.58,
       });
-      this.spawnPopText(p.x, p.y - 75, 'JET PISTOL !', '#fb923c', true);
-    } else {
-      // Sanji / Nami / Chopper Skill 1
-      p.anim = 'attack';
-      this.audio.slash(true);
-      this.slashes.push({
-        x: p.x, y: p.y - 18, facing: p.facing, kind: 'ring',
-        radius: 150, color: p.def.accent, life: 0.42, maxLife: 0.42,
-      });
-      this.dealAreaDamage(p.x, p.y, 155, 2.2 * this.mods.skillMult, { knockback: 140, stun: 0.9, isSkill: true });
-      if (p.id === 'chopper') this.healPlayer(Math.round(p.maxHp * 0.2));
-      this.spawnPopText(p.x, p.y - 75, `${s1.name.toUpperCase()} !`, p.def.accent, true);
+      this.spawnPopText(p.x, p.y - 78, 'JET PISTOL !', '#fb923c', true);
     }
     this.emitHud();
   }
@@ -528,7 +630,6 @@ export class CombatEngine {
     p.animTime = 0;
 
     if (p.def.spriteType === 'zoro') {
-      // 108 POUND HO: Giant flying green/purple crescent slash wave!
       p.anim = 'poundho';
       this.audio.slash(true);
       this.shake = Math.max(this.shake, 10);
@@ -538,41 +639,30 @@ export class CombatEngine {
         kind: 'pound_ho',
         x: p.x + Math.cos(ang) * 26,
         y: p.y + Math.sin(ang) * 16,
-        vx: Math.cos(ang) * 560,
-        vy: Math.sin(ang) * 380,
-        radius: 52,
+        vx: Math.cos(ang) * 620,
+        vy: Math.sin(ang) * 410,
+        radius: 56,
         mult: 3.1 * this.mods.skillMult,
         pierce: true,
         hitSet: new Set(),
         color: p.def.tint || '#22c55e',
-        life: 0.85,
+        life: 0.88,
       });
-      this.spawnPopText(p.x, p.y - 78, '108 POUND HO !', '#4ade80', true);
-    } else if (p.def.spriteType === 'luffy') {
-      // GEAR THIRD: Giant Haki fist smash with huge AoE stun!
+      this.spawnPopText(p.x, p.y - 80, '108 POUND HO !', '#4ade80', true);
+    } else {
       p.anim = 'bazooka';
       this.audio.punch(true);
       this.shake = Math.max(this.shake, 15);
       this.hitstop = 0.045;
-      const sx = p.x + p.facing * 75;
+      const sx = p.x + p.facing * 80;
       const sy = p.y;
       this.slashes.push({
         x: sx, y: sy - 26, facing: p.facing, kind: 'gear3',
-        radius: 175, color: '#ef4444', life: 0.55, maxLife: 0.55,
+        radius: 190, color: '#ef4444', life: 0.55, maxLife: 0.55,
       });
-      this.dealAreaDamage(sx, sy, 185, 3.3 * this.mods.skillMult, { knockback: 260, stun: 1.8, isSkill: true });
+      this.dealAreaDamage(sx, sy, 200, 3.3 * this.mods.skillMult, { knockback: 260, stun: 1.8, isSkill: true });
       this.spawnBurst(sx, sy - 10, '#f97316', 24);
-      this.spawnPopText(sx, sy - 90, 'GEAR THIRD !', '#ef4444', true);
-    } else {
-      p.anim = 'attack';
-      this.audio.punch(true);
-      this.shake = Math.max(this.shake, 11);
-      this.slashes.push({
-        x: p.x, y: p.y - 16, facing: p.facing, kind: 'gear3',
-        radius: 155, color: p.def.accent, life: 0.48, maxLife: 0.48,
-      });
-      this.dealAreaDamage(p.x, p.y, 165, 2.8 * this.mods.skillMult, { knockback: 220, stun: 1.4, isSkill: true });
-      this.spawnPopText(p.x, p.y - 78, `${s2.name.toUpperCase()} !`, p.def.accent, true);
+      this.spawnPopText(sx, sy - 92, 'GEAR THIRD !', '#ef4444', true);
     }
     this.emitHud();
   }
@@ -589,21 +679,22 @@ export class CombatEngine {
     const dx = (mv.x || mv.y) ? mv.x : p.facing;
     const dy = (mv.x || mv.y) ? mv.y : 0;
     const len = Math.hypot(dx, dy) || 1;
-    const dashDist = p.ultActiveTimer > 0 ? 155 : 115;
+    const dashDist = (p.ultActiveTimer > 0 || p.def.alwaysGear2) ? 185 : 140;
 
-    // Afterimage trail
+    const startX = p.x, startY = p.y;
+    this.stepMoveEntity(p, (dx / len) * dashDist, (dy / len) * dashDist * 0.68, 10);
+
     for (let i = 0; i < 4; i++) {
+      const f = i / 4;
       this.particles.push({
-        x: p.x + (dx / len) * (dashDist * i * 0.25),
-        y: p.y - 24 + (dy / len) * (dashDist * 0.65 * i * 0.25),
+        x: startX + (p.x - startX) * f,
+        y: startY + (p.y - startY) * f - 24,
         vx: 0, vy: -10, r: 12 - i * 2,
-        color: p.ultActiveTimer > 0 ? '#fda4af' : '#bae6fd',
+        color: (p.ultActiveTimer > 0 || p.def.alwaysGear2) ? '#fda4af' : '#bae6fd',
         life: 0.25, maxLife: 0.25,
       });
     }
-    p.x = Math.max(this.stage.bounds.minX, Math.min(this.stage.bounds.maxX, p.x + (dx / len) * dashDist));
-    p.y = Math.max(this.stage.bounds.minY, Math.min(this.stage.bounds.maxY, p.y + (dy / len) * dashDist * 0.68));
-    this.spawnPopText(p.x, p.y - 62, 'ESQUIVE', '#38bdf8', false);
+    this.spawnPopText(p.x, p.y - 66, 'ESQUIVE', '#38bdf8', false);
     this.emitHud();
   }
 
@@ -620,42 +711,37 @@ export class CombatEngine {
     this.hitstop = 0.06;
 
     if (p.def.spriteType === 'zoro') {
-      // ONI GIRI: Darken screen, dash through multiple enemies, delayed demon cross-slash bursts!
       p.anim = 'ult_dash';
       this.audio.ultimate('onigiri');
       this.cutin = { text: 'SANTORYU OUGI : ONI GIRI !', color: '#4ade80', sub: p.def.name, timer: 1.15 };
 
-      // Dash across screen toward furthest enemy cluster
       const startX = p.x, startY = p.y;
       const target = this.enemies[0];
       const ang = target ? Math.atan2(target.y - p.y, target.x - p.x) : (p.facing > 0 ? 0 : Math.PI);
       p.facing = Math.cos(ang) >= 0 ? 1 : -1;
-      const endX = Math.max(this.stage.bounds.minX, Math.min(this.stage.bounds.maxX, p.x + Math.cos(ang) * 260));
-      const endY = Math.max(this.stage.bounds.minY, Math.min(this.stage.bounds.maxY, p.y + Math.sin(ang) * 160));
-      p.x = endX; p.y = endY;
+      // Collision-safe supersonic dash across the courtyard!
+      this.stepMoveEntity(p, Math.cos(ang) * 280, Math.sin(ang) * 180, 12);
 
-      // Demon cross-slash VFX along path & on every nearby enemy
       this.slashes.push({
-        x: (startX + endX) / 2, y: (startY + endY) / 2 - 24,
-        facing: p.facing, kind: 'onigiri_x', radius: 220, color: '#4ade80', life: 0.75, maxLife: 0.75,
+        x: (startX + p.x) / 2, y: (startY + p.y) / 2 - 24,
+        facing: p.facing, kind: 'onigiri_x', radius: 240, color: '#4ade80', life: 0.75, maxLife: 0.75,
       });
 
-      this.dealAreaDamage((startX + endX) / 2, (startY + endY) / 2, 290, 5.2 * this.mods.skillMult, {
+      this.dealAreaDamage((startX + p.x) / 2, (startY + p.y) / 2, 310, 5.2 * this.mods.skillMult, {
         knockback: 200, stun: 2.0, forceCrit: true, isSkill: true,
       });
-      this.spawnBurst(endX, endY - 20, '#a855f7', 30);
-      this.spawnBurst(endX, endY - 20, '#4ade80', 22);
+      this.spawnBurst(p.x, p.y - 20, '#a855f7', 30);
+      this.spawnBurst(p.x, p.y - 20, '#4ade80', 22);
     } else {
-      // GEAR SECOND: Transform cutscene + 12s Steam State + Massive Jet Gatling burst!
       p.anim = 'g2_transform';
       p.ultActiveTimer = 12.0;
       this.audio.ultimate('gear2');
       this.cutin = { text: 'GEAR SECOND : JET GATLING !', color: '#fb7185', sub: p.def.name, timer: 1.2 };
       this.slashes.push({
         x: p.x, y: p.y - 20, facing: p.facing, kind: 'ring',
-        radius: 260, color: '#fb7185', life: 0.65, maxLife: 0.65,
+        radius: 280, color: '#fb7185', life: 0.65, maxLife: 0.65,
       });
-      this.dealAreaDamage(p.x, p.y, 260, 4.4 * this.mods.skillMult, {
+      this.dealAreaDamage(p.x, p.y, 280, 4.4 * this.mods.skillMult, {
         knockback: 240, stun: 1.8, forceCrit: true, isSkill: true,
       });
       this.spawnBurst(p.x, p.y - 24, '#fda4af', 34);
@@ -669,19 +755,19 @@ export class CombatEngine {
     const p = this.player;
     if (p.assistCd > 0) return;
 
-    // Summon partner for a 2.5s tag-team assist AND swap active fighter!
     const prevId = this.crewIds[this.activeIdx];
     this.activeIdx = (this.activeIdx + 1) % this.crewIds.length;
     const nextId = this.crewIds[this.activeIdx];
     const nextStats = this.storage.getCharStats(nextId);
     const hpRatio = p.hp / p.maxHp;
 
-    // Keep previous hero as an attacking partner for 2.6 seconds (just like IMG_7090!)
+    const ax = this.isWalkable(p.x - p.facing * 52, p.y + 10) ? p.x - p.facing * 52 : p.x;
+    const ay = this.isWalkable(p.x - p.facing * 52, p.y + 10) ? p.y + 10 : p.y;
+
     this.assistUnit = {
       id: prevId,
       def: CHARACTERS[prevId],
-      x: p.x - p.facing * 52,
-      y: p.y + 12,
+      x: ax, y: ay,
       facing: p.facing,
       anim: CHARACTERS[prevId].spriteType === 'zoro' ? 'tatsumaki' : 'gatling',
       animTime: 0,
@@ -696,7 +782,7 @@ export class CombatEngine {
     p.atk = nextStats.atk;
     p.defStat = nextStats.def;
     p.crit = nextStats.crit;
-    p.baseSpd = 215 * nextStats.spd;
+    p.baseSpd = 260 * nextStats.spd;
     p.assistCd = 5.0;
     p.invuln = 0.6;
     p.anim = 'attack';
@@ -706,20 +792,19 @@ export class CombatEngine {
     this.audio.slash(false);
     this.slashes.push({
       x: p.x, y: p.y - 16, facing: p.facing, kind: 'ring',
-      radius: 130, color: p.def.accent, life: 0.35, maxLife: 0.35,
+      radius: 140, color: p.def.accent, life: 0.35, maxLife: 0.35,
     });
-    this.dealAreaDamage(p.x, p.y, 145, 1.8, { knockback: 130, stun: 0.6 });
-    this.spawnPopText(p.x, p.y - 82, `RELAIS : ${p.def.name.split(' ').pop().toUpperCase()} !`, p.def.accent, true);
+    this.dealAreaDamage(p.x, p.y, 155, 1.8, { knockback: 130, stun: 0.6 });
+    this.spawnPopText(p.x, p.y - 84, `RELAIS : ${(p.def.shortName || p.def.name).toUpperCase()} !`, p.def.accent, true);
     this.emitHud(true);
   }
 
   // --- COMBAT MATH ---
   dealAreaDamage(cx, cy, radius, mult, opts = {}) {
     let hitAny = false;
-    // Check breakable props
     for (let i = this.props.length - 1; i >= 0; i--) {
       const pr = this.props[i];
-      if (Math.hypot(pr.x - cx, pr.y - cy) <= radius + 24) {
+      if (Math.hypot(pr.x - cx, pr.y - cy) <= radius + 26) {
         pr.hp -= 1;
         pr.hitFlash = 0.14;
         this.spawnBurst(pr.x, pr.y - 16, '#d97706', 6);
@@ -731,7 +816,6 @@ export class CombatEngine {
       }
     }
 
-    // Check enemies
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       const dist = Math.hypot(e.x - cx, (e.y - cy) * 1.35);
@@ -767,48 +851,40 @@ export class CombatEngine {
     if (opts.stun && e.kind !== 'boss') e.stunned = Math.max(e.stunned, opts.stun);
     else if (opts.stun && e.kind === 'boss') e.stunned = Math.max(e.stunned, opts.stun * 0.35);
 
-    if (this.mods.burnDps > 0) {
-      e.burnTimer = 3.0;
-    }
+    if (this.mods.burnDps > 0) e.burnTimer = 3.0;
 
-    // Knockback
     const ang = Math.atan2(e.y - p.y, e.x - p.x);
     const kb = (opts.knockback || 70) * (e.kind === 'boss' ? 0.15 : e.kind === 'captain' ? 0.45 : 1);
     e.vx += Math.cos(ang) * kb * 3.5;
     e.vy += Math.sin(ang) * kb * 2.4;
     if (kb > 60 && e.kind !== 'boss') { e.state = 'hit'; e.animTime = 0; }
 
-    // Combo increment
     this.combo += 1;
     this.comboTimer = 2.6;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
 
-    // Ult charge
     p.ultCharge = Math.min(100, p.ultCharge + (isCrit ? 4.5 : 2.8) * this.mods.ultCharge);
 
-    // Lifesteal
     if (this.mods.lifesteal > 0) {
       this.healPlayer(Math.max(4, Math.round(dmg * this.mods.lifesteal * 0.12)));
     }
 
-    // Crit wind blade perk!
     if (isCrit && this.mods.critWindBlade > 0 && !opts.noWind) {
       this.slashes.push({ x: e.x, y: e.y - 20, facing: p.facing, kind: 'sword', radius: 95, color: '#67e8f9', life: 0.25, maxLife: 0.25 });
       for (const other of this.enemies) {
-        if (other !== e && Math.hypot(other.x - e.x, other.y - e.y) < 110) {
+        if (other !== e && Math.hypot(other.x - e.x, other.y - e.y) < 120) {
           this.hitEnemy(other, this.mods.critWindBlade, { knockback: 35, noWind: true, noChain: true });
         }
       }
     }
 
-    // Visual hit juice
     this.audio.hit(isCrit);
     this.spawnBurst(e.x, e.y - 26, isCrit ? '#fbbf24' : '#f8fafc', isCrit ? 11 : 6);
     if (isCrit) {
       this.shake = Math.max(this.shake, 5.5);
-      this.spawnPopText(e.x + (Math.random() - 0.5) * 20, e.y - 60, `CRIT! ${dmg.toLocaleString('fr-FR')}`, '#fde047', true);
+      this.spawnPopText(e.x + (Math.random() - 0.5) * 20, e.y - 62, `CRIT! ${dmg.toLocaleString('fr-FR')}`, '#fde047', true);
     } else {
-      this.spawnPopText(e.x + (Math.random() - 0.5) * 18, e.y - 52, dmg.toLocaleString('fr-FR'), '#ffffff', false);
+      this.spawnPopText(e.x + (Math.random() - 0.5) * 18, e.y - 54, dmg.toLocaleString('fr-FR'), '#ffffff', false);
     }
 
     if (e.hp <= 0) {
@@ -821,7 +897,7 @@ export class CombatEngine {
           vx: Math.cos(ang) * 95,
           vy: Math.sin(ang) * 60,
           facing: e.facing,
-          scale: e.kind === 'captain' ? 1.72 : 1.44,
+          scale: e.kind === 'boss' ? 2.25 : e.kind === 'captain' ? 1.78 : 1.48,
           animTime: 0,
           life: 0.78,
         });
@@ -856,7 +932,6 @@ export class CombatEngine {
     }
 
     if (p.hp <= 0) {
-      // Check Volonté du Chapeau de Paille Revive!
       if (this.mods.revive && !p.reviveUsed) {
         p.reviveUsed = true;
         p.hp = Math.round(p.maxHp * 0.5);
@@ -865,7 +940,7 @@ export class CombatEngine {
         this.audio.ultimate('gear2');
         this.cutin = { text: 'VOLONTÉ DU CHAPEAU DE PAILLE !', color: '#fbbf24', sub: 'RÉSURRECTION · +30% RÉD. DÉGÂTS', timer: 1.4 };
         this.slashes.push({ x: p.x, y: p.y - 20, kind: 'ring', radius: 220, color: '#fbbf24', life: 0.7, maxLife: 0.7 });
-        this.dealAreaDamage(p.x, p.y, 200, 2.0, { knockback: 260, stun: 1.5 });
+        this.dealAreaDamage(p.x, p.y, 210, 2.0, { knockback: 260, stun: 1.5 });
       } else {
         p.hp = 0;
         this.finishRun(false);
@@ -887,12 +962,12 @@ export class CombatEngine {
   dropLoot(x, y, fromProp = false, count = 1) {
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const dist = 12 + Math.random() * 26;
+      const dist = 12 + Math.random() * 28;
+      const lx = this.isWalkable(x + Math.cos(ang) * dist, y + Math.sin(ang) * dist * 0.6) ? x + Math.cos(ang) * dist : x;
+      const ly = this.isWalkable(lx, y + Math.sin(ang) * dist * 0.6) ? y + Math.sin(ang) * dist * 0.6 : y;
       const isMeat = fromProp ? (Math.random() < 0.55) : (Math.random() < 0.16);
       this.loots.push({
-        x: x + Math.cos(ang) * dist,
-        y: y + Math.sin(ang) * dist * 0.6,
-        z: 18,
+        x: lx, y: ly, z: 18,
         vz: 95 + Math.random() * 40,
         type: isMeat ? 'meat' : 'berry',
         value: isMeat ? Math.round(this.player.maxHp * 0.16) : Math.round((140 + this.wave * 65) * this.mods.berryMult),
@@ -962,39 +1037,33 @@ export class CombatEngine {
       if (p.comboResetTimer <= 0) p.comboStep = 0;
     }
 
-    // Gear Second active steam particles
-    if (p.ultActiveTimer > 0) {
-      p.ultActiveTimer = Math.max(0, p.ultActiveTimer - dt);
-      if (Math.random() < 0.45) {
-        this.particles.push({
-          x: p.x + (Math.random() - 0.5) * 28,
-          y: p.y - 26 + (Math.random() - 0.5) * 24,
-          vx: (Math.random() - 0.5) * 20,
-          vy: -45 - Math.random() * 35,
-          r: 5 + Math.random() * 6,
-          color: 'rgba(255,228,230,0.75)',
-          life: 0.4, maxLife: 0.4,
-        });
-      }
+    const isGear2 = p.def.spriteType === 'luffy' && (p.ultActiveTimer > 0 || p.def.alwaysGear2);
+    if (p.ultActiveTimer > 0) p.ultActiveTimer = Math.max(0, p.ultActiveTimer - dt);
+
+    if (isGear2 && Math.random() < 0.45) {
+      this.particles.push({
+        x: p.x + (Math.random() - 0.5) * 28,
+        y: p.y - 26 + (Math.random() - 0.5) * 24,
+        vx: (Math.random() - 0.5) * 20,
+        vy: -45 - Math.random() * 35,
+        r: 5 + Math.random() * 6,
+        color: 'rgba(255,228,230,0.75)',
+        life: 0.4, maxLife: 0.4,
+      });
     }
 
-    // Hold-to-attack convenience
     if (this.attackHeld && p.actionLock <= 0.04) {
       this.triggerBasicAttack();
     }
 
-    // Movement
+    // Coherent collision-checked player movement
     const mv = this.getMoveVector();
     const moving = Math.hypot(mv.x, mv.y) > 0.08;
-    const isGear2 = p.def.spriteType === 'luffy' && p.ultActiveTimer > 0;
-    const moveSpeed = p.baseSpd * this.mods.moveSpd * (isGear2 ? 1.4 : 1) * (p.actionLock > 0 ? 0.35 : 1);
+    const moveSpeed = p.baseSpd * this.mods.moveSpd * (isGear2 ? 1.35 : 1) * (p.actionLock > 0 ? 0.35 : 1);
 
     if (moving) {
-      p.x += mv.x * moveSpeed * dt;
-      p.y += mv.y * moveSpeed * 0.72 * dt; // Isometric Y foreshortening
       if (Math.abs(mv.x) > 0.1) p.facing = mv.x > 0 ? 1 : -1;
-      p.x = Math.max(this.stage.bounds.minX, Math.min(this.stage.bounds.maxX, p.x));
-      p.y = Math.max(this.stage.bounds.minY, Math.min(this.stage.bounds.maxY, p.y));
+      this.moveEntity(p, mv.x * moveSpeed * dt, mv.y * moveSpeed * 0.72 * dt);
       if (p.actionLock <= 0) {
         p.anim = isGear2 ? 'g2_run' : 'run';
       }
@@ -1002,7 +1071,6 @@ export class CombatEngine {
       p.anim = isGear2 ? 'g2_run' : 'idle';
     }
 
-    // Combo decay
     if (this.combo > 0) {
       this.comboTimer -= dt;
       if (this.comboTimer <= 0) this.combo = 0;
@@ -1019,25 +1087,23 @@ export class CombatEngine {
         const dx = target.x - a.x, dy = target.y - a.y;
         const d = Math.hypot(dx, dy) || 1;
         a.facing = dx >= 0 ? 1 : -1;
-        if (d > 75) {
-          a.x += (dx / d) * 230 * dt;
-          a.y += (dy / d) * 165 * dt;
+        if (d > 80) {
+          this.moveEntity(a, (dx / d) * 260 * dt, (dy / d) * 185 * dt);
         } else if (a.hitTick <= 0) {
           a.hitTick = 0.45;
-          this.slashes.push({ x: target.x, y: target.y - 20, facing: a.facing, kind: a.def.spriteType === 'zoro' ? 'sword' : 'gatling', radius: 85, color: a.def.accent, life: 0.22, maxLife: 0.22 });
+          this.slashes.push({ x: target.x, y: target.y - 20, facing: a.facing, kind: a.def.spriteType === 'zoro' ? 'sword' : 'gatling', radius: 90, color: a.def.accent, life: 0.22, maxLife: 0.22 });
           this.hitEnemy(target, 0.95, { knockback: 60 });
         }
       }
       if (a.timer <= 0) this.assistUnit = null;
     }
 
-    // Update enemies AI
+    // Update enemies AI with coherent wall/water collisions
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       e.animTime = (e.animTime || 0) + dt;
       if (e.hitFlash > 0) e.hitFlash -= dt;
 
-      // Burn DoT
       if (e.burnTimer > 0) {
         e.burnTimer -= dt;
         e.burnTick -= dt;
@@ -1049,10 +1115,8 @@ export class CombatEngine {
         }
       }
 
-      // Knockback velocity decay
       if (Math.hypot(e.vx, e.vy) > 4) {
-        e.x = Math.max(this.stage.bounds.minX, Math.min(this.stage.bounds.maxX, e.x + e.vx * dt));
-        e.y = Math.max(this.stage.bounds.minY, Math.min(this.stage.bounds.maxY, e.y + e.vy * dt));
+        this.moveEntity(e, e.vx * dt, e.vy * dt);
         e.vx *= Math.pow(0.015, dt);
         e.vy *= Math.pow(0.015, dt);
       } else if (e.state === 'hit') {
@@ -1071,7 +1135,7 @@ export class CombatEngine {
       e.facing = dx >= 0 ? 1 : -1;
       e.atkCd -= dt;
 
-      const idealRange = e.isRanged ? 235 : e.kind === 'boss' ? 92 : 58;
+      const idealRange = e.isRanged ? 275 : e.kind === 'boss' ? 102 : 66;
 
       if (e.state === 'windup') {
         e.windup -= dt;
@@ -1081,18 +1145,21 @@ export class CombatEngine {
           e.atkTimer = 0.42;
           if (e.isRanged) {
             const ang = Math.atan2(dy, dx);
-            this.projectiles.push({
-              fromPlayer: false, kind: 'bullet',
-              x: e.x + Math.cos(ang) * 20, y: e.y - 28 + Math.sin(ang) * 10,
-              vx: Math.cos(ang) * 340, vy: Math.sin(ang) * 240,
-              radius: 10, dmg: e.atk, color: '#fbbf24', life: 1.6,
-            });
+            const shots = e.kind === 'boss' ? [-0.22, 0, 0.22] : [0];
+            for (const spread of shots) {
+              this.projectiles.push({
+                fromPlayer: false, kind: 'bullet',
+                x: e.x + Math.cos(ang + spread) * 22, y: e.y - 28 + Math.sin(ang + spread) * 12,
+                vx: Math.cos(ang + spread) * 380, vy: Math.sin(ang + spread) * 270,
+                radius: 10, dmg: e.atk, color: '#fbbf24', life: 1.8,
+              });
+            }
           } else {
-            if (dist < idealRange + 46) {
+            if (dist < idealRange + 50) {
               this.hurtPlayer(e.atk);
             }
             if (e.kind === 'boss') {
-              this.slashes.push({ x: e.x, y: e.y - 16, kind: 'ring', radius: 135, color: '#ef4444', life: 0.35, maxLife: 0.35 });
+              this.slashes.push({ x: e.x, y: e.y - 16, kind: 'ring', radius: 155, color: e.bossAura || '#ef4444', life: 0.38, maxLife: 0.38 });
               this.shake = Math.max(this.shake, 7);
             }
           }
@@ -1105,20 +1172,18 @@ export class CombatEngine {
           e.animTime = 0;
         }
       } else {
-        // Move toward player + slight separation from peers
         let sx = 0, sy = 0;
         for (const other of this.enemies) {
           if (other === e) continue;
           const od = Math.hypot(e.x - other.x, e.y - other.y);
-          if (od < 42 && od > 0.1) {
+          if (od < 46 && od > 0.1) {
             sx += (e.x - other.x) / od;
             sy += (e.y - other.y) / od;
           }
         }
         if (dist > idealRange) {
           e.state = 'move';
-          e.x += ((dx / dist) * e.spd + sx * 65) * dt;
-          e.y += ((dy / dist) * e.spd * 0.72 + sy * 48) * dt;
+          this.moveEntity(e, ((dx / dist) * e.spd + sx * 65) * dt, ((dy / dist) * e.spd * 0.72 + sy * 48) * dt);
         } else if (e.atkCd <= 0) {
           e.state = 'windup';
           e.animTime = 0;
@@ -1126,8 +1191,6 @@ export class CombatEngine {
         } else {
           e.state = 'idle';
         }
-        e.x = Math.max(this.stage.bounds.minX, Math.min(this.stage.bounds.maxX, e.x));
-        e.y = Math.max(this.stage.bounds.minY, Math.min(this.stage.bounds.maxY, e.y));
       }
     }
 
@@ -1136,8 +1199,7 @@ export class CombatEngine {
       const c = this.corpses[i];
       c.animTime += dt;
       c.life -= dt;
-      c.x += c.vx * dt;
-      c.y += c.vy * dt;
+      this.moveEntity(c, c.vx * dt, c.vy * dt);
       c.vx *= Math.pow(0.03, dt);
       c.vy *= Math.pow(0.03, dt);
       if (c.life <= 0) this.corpses.splice(i, 1);
@@ -1169,7 +1231,7 @@ export class CombatEngine {
       if (pr.life <= 0) this.projectiles.splice(i, 1);
     }
 
-    // Update loots (bounce + magnet collect)
+    // Update loots
     for (let i = this.loots.length - 1; i >= 0; i--) {
       const l = this.loots[i];
       l.life -= dt;
@@ -1180,10 +1242,10 @@ export class CombatEngine {
       }
       const d = Math.hypot(p.x - l.x, p.y - l.y);
       if (d < this.mods.lootMagnet) {
-        l.x += ((p.x - l.x) / (d || 1)) * 380 * dt;
-        l.y += ((p.y - l.y) / (d || 1)) * 380 * dt;
+        l.x += ((p.x - l.x) / (d || 1)) * 420 * dt;
+        l.y += ((p.y - l.y) / (d || 1)) * 420 * dt;
       }
-      if (d < 28) {
+      if (d < 30) {
         if (l.type === 'berry') {
           this.runBerrys += l.value;
           this.audio.coin();
@@ -1199,7 +1261,6 @@ export class CombatEngine {
       if (l.life <= 0) this.loots.splice(i, 1);
     }
 
-    // Update slashes, particles, popups, ambient
     for (let i = this.slashes.length - 1; i >= 0; i--) {
       this.slashes[i].life -= dt;
       if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
@@ -1224,7 +1285,6 @@ export class CombatEngine {
       if (a.x > WORLD_W + 20) a.x = -15;
     }
 
-    // Wave completion check!
     if (this.enemies.length === 0) {
       this.waveClearDelay += dt;
       if (this.waveClearDelay > 0.75) {
@@ -1244,11 +1304,9 @@ export class CombatEngine {
       }
     }
 
-    // Smooth camera follow
-    this.camera.x += (p.x - this.camera.x) * Math.min(1, dt * 7);
-    this.camera.y += (p.y - this.camera.y) * Math.min(1, dt * 7);
+    this.camera.x += (p.x - this.camera.x) * Math.min(1, dt * 7.5);
+    this.camera.y += (p.y - this.camera.y) * Math.min(1, dt * 7.5);
 
-    // Periodic HUD tick (~15fps for cooldown timers)
     if (Math.floor(this.time * 15) !== Math.floor((this.time - dt) * 15)) {
       this.emitHud();
     }
@@ -1288,14 +1346,14 @@ export class CombatEngine {
     const p = this.player;
     this.cb.onHudUpdate?.({
       charId: p.id,
-      charName: p.def.name,
+      charName: p.def.shortName || p.def.name,
       avatar: p.def.avatar,
       partnerId: this.crewIds[(this.activeIdx + 1) % this.crewIds.length],
       level: this.storage.state.unlockedCrew[p.id]?.level || 40,
       hp: p.hp, maxHp: p.maxHp,
       shield: p.shield, maxShield: p.maxShield,
       ultCharge: p.ultCharge,
-      ultActive: p.ultActiveTimer > 0,
+      ultActive: p.ultActiveTimer > 0 || !!p.def.alwaysGear2,
       s1Cd: p.s1Cd, s1Max: (p.def.skills.s1.cd || 5) * this.mods.cdr,
       s2Cd: p.s2Cd, s2Max: (p.def.skills.s2.cd || 7.5) * this.mods.cdr,
       dashCd: p.dashCd,
@@ -1322,38 +1380,31 @@ export class CombatEngine {
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    // Clear with deep ocean navy
     ctx.fillStyle = '#0c1929';
     ctx.fillRect(0, 0, w, h);
 
-    // Camera zoom so mobile portrait shows rich isometric detail without looking cramped
-    const zoom = Math.max(0.85, Math.min(1.18, h / 760));
+    // Enlarged world zoom: shows rich grand scale of Marineford / Sabaody / Wano!
+    const zoom = Math.max(0.82, Math.min(1.08, h / 820));
     const sx = (Math.random() - 0.5) * this.shake;
     const sy = (Math.random() - 0.5) * this.shake;
 
     const halfW = (w / 2) / zoom;
     const halfH = (h / 2) / zoom;
-    const camX = Math.max(halfW * 0.72, Math.min(WORLD_W - halfW * 0.72, this.camera.x));
-    const camY = Math.max(halfH * 0.65, Math.min(WORLD_H - halfH * 0.65, this.camera.y));
+    const camX = Math.max(halfW, Math.min(WORLD_W - halfW, this.camera.x));
+    const camY = Math.max(halfH, Math.min(WORLD_H - halfH, this.camera.y));
 
     ctx.save();
     ctx.translate(w / 2 + sx, h / 2 + sy);
     ctx.scale(zoom, zoom);
     ctx.translate(-camX, -camY);
 
-    // 1. Isometric Battlefield Map
+    // 1. Enlarged Isometric Battlefield Map (2688 x 1512)
     const mapImg = this.sprites.images[`map_${this.stage.id}`];
     if (mapImg) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(mapImg, 0, 0, WORLD_W, WORLD_H);
     }
-
-    // Subtle Arena boundary indicator (glowing tactical outline)
-    const b = this.stage.bounds;
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.22)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([12, 10]);
-    ctx.strokeRect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
-    ctx.setLineDash([]);
 
     // 2. Darken overlay for Oni Giri / Gear Second cinematic pop
     if (this.darkenOverlay > 0.01) {
@@ -1371,35 +1422,34 @@ export class CombatEngine {
       const a = this.assistUnit;
       drawables.push({
         y: a.y,
-        fn: () => this.sprites.drawHero(ctx, a.def.spriteType, a.anim, a.animTime, a.x, a.y, 0, a.facing, 1.38, a.def.accent, 0),
+        fn: () => this.sprites.drawHero(ctx, a.def.spriteType, a.anim, a.animTime, a.x, a.y, 0, a.facing, 1.48, a.def.accent, 0),
       });
     }
     const p = this.player;
+    const isGear2 = p.def.spriteType === 'luffy' && (p.ultActiveTimer > 0 || p.def.alwaysGear2);
     drawables.push({
       y: p.y,
       fn: () => {
-        // Gear Second aura ring under feet
-        if (p.ultActiveTimer > 0) {
+        if (isGear2) {
           ctx.save();
-          ctx.strokeStyle = 'rgba(251, 113, 133, 0.75)';
+          ctx.strokeStyle = 'rgba(251, 113, 133, 0.78)';
           ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.ellipse(p.x, p.y + 2, 30 + Math.sin(this.time * 12) * 4, 12, 0, 0, Math.PI * 2);
+          ctx.ellipse(p.x, p.y + 3, 32 + Math.sin(this.time * 12) * 4, 13, 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }
-        // Shield bubble
         if (p.shield > 0) {
           ctx.save();
           ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
           ctx.fillStyle = 'rgba(56, 189, 248, 0.10)';
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(p.x, p.y - 34, 34, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y - 36, 36, 0, Math.PI * 2);
           ctx.fill(); ctx.stroke();
           ctx.restore();
         }
-        this.sprites.drawHero(ctx, p.def.spriteType, p.anim, p.animTime, p.x, p.y, p.z, p.facing, 1.48, p.ultActiveTimer > 0 ? '#fb7185' : p.def.tint, p.hitFlash);
+        this.sprites.drawHero(ctx, p.def.spriteType, p.anim, p.animTime, p.x, p.y, p.z, p.facing, 1.56, isGear2 ? '#fb7185' : p.def.tint, p.hitFlash);
       },
     });
 
@@ -1422,7 +1472,7 @@ export class CombatEngine {
       ctx.restore();
     }
 
-    // 6. Stage Ambient Particles (Bubbles / Sakura / Embers)
+    // 6. Stage Ambient Particles
     this.renderAmbient(ctx);
 
     // 7. Floating Damage Popups
@@ -1430,7 +1480,7 @@ export class CombatEngine {
       const alpha = Math.min(1, (pp.life / pp.maxLife) * 1.4);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = pp.big ? '900 22px "Trebuchet MS", sans-serif' : '800 15px "Trebuchet MS", sans-serif';
+      ctx.font = pp.big ? '900 23px "Trebuchet MS", sans-serif' : '800 16px "Trebuchet MS", sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 4;
       ctx.strokeStyle = '#0f172a';
@@ -1440,9 +1490,9 @@ export class CombatEngine {
       ctx.restore();
     }
 
-    ctx.restore(); // end world transform
+    ctx.restore();
 
-    // 8. Ultimate Cut-In Banner (screen space)
+    // 8. Ultimate Cut-In Banner
     if (this.cutin) {
       const alpha = Math.min(1, this.cutin.timer * 2.5);
       ctx.save();
@@ -1463,9 +1513,7 @@ export class CombatEngine {
       ctx.restore();
     }
 
-    ctx.restore(); // end dpr scale
-
-    // 9. Minimap
+    ctx.restore();
     this.renderMinimap();
   }
 
@@ -1475,10 +1523,10 @@ export class CombatEngine {
     ctx.save();
     ctx.fillStyle = l.type === 'meat' ? 'rgba(249,115,22,0.28)' : 'rgba(250,204,21,0.3)';
     ctx.beginPath();
-    ctx.arc(l.x, l.y - l.z - 12 + hover, 15, 0, Math.PI * 2);
+    ctx.arc(l.x, l.y - l.z - 12 + hover, 16, 0, Math.PI * 2);
     ctx.fill();
     if (icon) {
-      ctx.drawImage(icon, l.x - 13, l.y - l.z - 25 + hover, 26, 26);
+      ctx.drawImage(icon, l.x - 14, l.y - l.z - 26 + hover, 28, 28);
     } else {
       ctx.fillStyle = l.type === 'meat' ? '#f97316' : '#facc15';
       ctx.beginPath();
@@ -1526,7 +1574,6 @@ export class CombatEngine {
           ctx.stroke();
         }
       } else if (s.kind === 'gear3') {
-        // Giant Haki fist impact crater + red shockwave!
         ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
         ctx.beginPath();
         ctx.ellipse(0, 14, s.radius * (0.4 + p * 0.6), s.radius * 0.48 * (0.4 + p * 0.6), 0, 0, Math.PI * 2);
@@ -1534,15 +1581,13 @@ export class CombatEngine {
         ctx.strokeStyle = '#fca5a5';
         ctx.lineWidth = 7 * alpha;
         ctx.stroke();
-        // Giant fist shadow descending
         ctx.fillStyle = '#991b1b';
         ctx.strokeStyle = '#1c1917';
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(0, -35 * (1 - p), 46 * (1 - p * 0.3), 0, Math.PI * 2);
+        ctx.arc(0, -35 * (1 - p), 48 * (1 - p * 0.3), 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
       } else if (s.kind === 'onigiri_x') {
-        // Giant glowing Demon X cross-slash!
         ctx.lineCap = 'round';
         ctx.shadowColor = '#a855f7';
         ctx.shadowBlur = 18;
@@ -1563,7 +1608,6 @@ export class CombatEngine {
         ctx.lineTo(-10, -50); ctx.lineTo(12, -25); ctx.lineTo(0, 8);
         ctx.stroke();
       } else {
-        // Punch / Gatling impact star bursts!
         const bursts = s.kind === 'gatling' || s.kind === 'jet_punch' ? 3 : 1;
         for (let k = 0; k < bursts; k++) {
           const ox = (k - 1) * 14 * (s.facing || 1);
@@ -1599,7 +1643,6 @@ export class CombatEngine {
         ctx.lineWidth = 4;
         ctx.stroke();
       } else if (pr.kind === 'jet_pistol') {
-        // Stretched fiery rubber fist
         ctx.fillStyle = 'rgba(251,146,60,0.45)';
         ctx.fillRect(-70, -10, 70, 20);
         ctx.fillStyle = '#fed7aa';
@@ -1609,7 +1652,6 @@ export class CombatEngine {
         ctx.arc(6, 0, 18, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
       } else {
-        // Enemy bullet
         ctx.fillStyle = '#fde047';
         ctx.strokeStyle = '#b45309';
         ctx.lineWidth = 2;
@@ -1659,37 +1701,47 @@ export class CombatEngine {
     const mh = this.minimap.height;
     mc.clearRect(0, 0, mw, mh);
 
-    mc.fillStyle = 'rgba(15, 28, 46, 0.88)';
+    mc.fillStyle = 'rgba(12, 24, 42, 0.92)';
     mc.fillRect(0, 0, mw, mh);
 
-    // Arena box
-    const b = this.stage.bounds;
     const sx = mw / WORLD_W, sy = mh / WORLD_H;
-    mc.strokeStyle = 'rgba(148, 163, 184, 0.45)';
-    mc.lineWidth = 1.2;
-    mc.strokeRect(b.minX * sx, b.minY * sy, (b.maxX - b.minX) * sx, (b.maxY - b.minY) * sy);
+
+    // Draw actual walkable map silhouette on minimap!
+    mc.fillStyle = 'rgba(148, 163, 184, 0.28)';
+    mc.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+    mc.lineWidth = 0.8;
+    for (const poly of this.walkPolys) {
+      mc.beginPath();
+      poly.forEach(([px, py], idx) => {
+        if (idx === 0) mc.moveTo(px * sx, py * sy);
+        else mc.lineTo(px * sx, py * sy);
+      });
+      mc.closePath();
+      mc.fill();
+      mc.stroke();
+    }
 
     // Props
     mc.fillStyle = '#d97706';
     for (const pr of this.props) {
-      mc.fillRect(pr.x * sx - 1.5, pr.y * sy - 1.5, 3, 3);
+      mc.fillRect(pr.x * sx - 1.2, pr.y * sy - 1.2, 2.4, 2.4);
     }
 
     // Enemies
     for (const e of this.enemies) {
       mc.fillStyle = e.kind === 'boss' ? '#facc15' : e.kind === 'captain' ? '#fb923c' : '#ef4444';
       mc.beginPath();
-      mc.arc(e.x * sx, e.y * sy, e.kind === 'boss' ? 4 : 2.3, 0, Math.PI * 2);
+      mc.arc(e.x * sx, e.y * sy, e.kind === 'boss' ? 3.8 : 2.1, 0, Math.PI * 2);
       mc.fill();
     }
 
     // Player
     mc.fillStyle = '#38bdf8';
     mc.beginPath();
-    mc.arc(this.player.x * sx, this.player.y * sy, 3.6, 0, Math.PI * 2);
+    mc.arc(this.player.x * sx, this.player.y * sy, 3.3, 0, Math.PI * 2);
     mc.fill();
     mc.strokeStyle = '#ffffff';
-    mc.lineWidth = 1.2;
+    mc.lineWidth = 1.1;
     mc.stroke();
   }
 }

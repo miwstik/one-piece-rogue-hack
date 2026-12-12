@@ -1,6 +1,7 @@
 {
-  "cellW": 76,
-  "cellH": 72,
+  "cellW": 152,
+  "cellH": 144,
+  "hdScale": 2,
   "animations": {
     "idle": {
       "row": 0,

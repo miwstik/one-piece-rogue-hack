@@ -1,7 +1,7 @@
 // Persistent localStorage State Manager for One Piece: Grand Line Roguelike
 import { CHARACTERS, RELICS } from './data.js';
 
-const SAVE_KEY = 'op_grand_line_roguelike_v1';
+const SAVE_KEY = 'op_grand_line_roguelike_v2';
 
 export function createDefaultState() {
   return {
@@ -15,13 +15,10 @@ export function createDefaultState() {
     pity: 72,
     maxPity: 90,
     selectedStage: 'marineford',
-    activeCrew: ['luffy', 'zoro', 'sanji'],
+    activeCrew: ['luffy', 'zoro'],
     unlockedCrew: {
-      luffy:   { level: 42, stars: 5, shards: 15, relics: ['strawhat', 'logpose'] },
-      zoro:    { level: 40, stars: 5, shards: 10, relics: ['bandana', null] },
-      sanji:   { level: 38, stars: 4, shards: 20, relics: ['sanji_pan', null] },
-      nami:    { level: 32, stars: 4, shards: 5,  relics: [null, null] },
-      chopper: { level: 30, stars: 4, shards: 5,  relics: ['medkit', null] },
+      luffy: { level: 42, stars: 5, shards: 15, relics: ['strawhat', 'logpose'] },
+      zoro:  { level: 40, stars: 5, shards: 10, relics: ['bandana', null] },
     },
     ownedRelics: ['strawhat', 'bandana', 'logpose', 'goggles', 'sanji_pan', 'medkit', 'cola'],
     inventory: {
@@ -52,10 +49,17 @@ export class GameStorage {
       if (!raw) return createDefaultState();
       const parsed = JSON.parse(raw);
       const def = createDefaultState();
+      // Filter out any legacy/invalid character IDs not in CHARACTERS
+      const cleanedUnlocked = {};
+      for (const [k, v] of Object.entries({ ...def.unlockedCrew, ...(parsed.unlockedCrew || {}) })) {
+        if (CHARACTERS[k]) cleanedUnlocked[k] = v;
+      }
+      const cleanedActive = (parsed.activeCrew || def.activeCrew).filter(id => CHARACTERS[id] && cleanedUnlocked[id]);
       return {
         ...def,
         ...parsed,
-        unlockedCrew: { ...def.unlockedCrew, ...(parsed.unlockedCrew || {}) },
+        activeCrew: cleanedActive.length ? cleanedActive : ['luffy', 'zoro'],
+        unlockedCrew: cleanedUnlocked,
         inventory: { ...def.inventory, ...(parsed.inventory || {}) },
         stats: { ...def.stats, ...(parsed.stats || {}) },
       };
@@ -89,13 +93,11 @@ export class GameStorage {
     let crit = def.baseStats.crit;
     let spd = def.baseStats.spd;
 
-    // Add star bonus
     const starMult = 1 + Math.max(0, (prog.stars || 3) - 3) * 0.08;
     hp = Math.round(hp * starMult);
     atk = Math.round(atk * starMult);
     defStat = Math.round(defStat * starMult);
 
-    // Add equipped relics
     for (const rid of (prog.relics || [])) {
       if (!rid) continue;
       const relic = RELICS.find(r => r.id === rid);
@@ -106,7 +108,7 @@ export class GameStorage {
       crit += relic.bonus.crit || 0;
     }
 
-    const power = Math.round(hp * 1.08 + atk * 10.7 + defStat * 7.2 + crit * 50);
+    const power = Math.round(hp * 1.48 + atk * 14.5 + defStat * 9.8 + crit * 65);
     return { hp, atk, def: defStat, crit: Math.min(95, crit), spd, power, level: lv, stars: prog.stars };
   }
 
@@ -138,9 +140,8 @@ export class GameStorage {
   equipRelic(charId, slotIndex, relicId) {
     const prog = this.state.unlockedCrew[charId];
     if (!prog) return false;
-    // Unequip from any other character if already equipped there
     if (relicId) {
-      for (const [cid, cprog] of Object.entries(this.state.unlockedCrew)) {
+      for (const [, cprog] of Object.entries(this.state.unlockedCrew)) {
         if (!cprog.relics) continue;
         cprog.relics = cprog.relics.map(r => (r === relicId ? null : r));
       }
@@ -173,7 +174,7 @@ export class GameStorage {
     if (isNew) {
       const initStars = def.rarity === 'SSR' ? 5 : def.rarity === 'SR' ? 4 : 3;
       this.state.unlockedCrew[charId] = {
-        level: 25,
+        level: 32,
         stars: initStars,
         shards: 0,
         relics: [null, null],

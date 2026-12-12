@@ -1,6 +1,7 @@
 {
-  "cellW": 76,
-  "cellH": 58,
+  "cellW": 152,
+  "cellH": 116,
+  "hdScale": 2,
   "enemies": {
     "marine_swordsman": {
       "idle": {

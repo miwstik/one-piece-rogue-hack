@@ -127,13 +127,21 @@ class GrandLineApp {
           </div>
         </div>
       `;
-    }).join('');
+    }).join('') + (st.activeCrew.length < 3 ? `
+      <div class="crew-card" style="border-style:dashed;border-color:#94a3b8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;text-align:center;" data-goto-gacha="1">
+        <div style="font-size:24px;color:#fde047;">+</div>
+        <div style="font-size:10px;font-weight:900;color:#cbd5e1;">RECRUTER<br/>UN PIRATE</div>
+      </div>
+    ` : '');
 
     grid.querySelectorAll('[data-open-crew]').forEach(el => {
       el.addEventListener('click', () => {
         this.selectedCrewId = el.dataset.openCrew;
         this.switchScreen('crew');
       });
+    });
+    grid.querySelectorAll('[data-goto-gacha]').forEach(el => {
+      el.addEventListener('click', () => this.switchScreen('gacha'));
     });
 
     const stage = STAGES.find(s => s.id === st.selectedStage) || STAGES[0];

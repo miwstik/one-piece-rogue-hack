@@ -1,4 +1,5 @@
-// Sprite Atlas Loader & Cel-Shaded Procedural Character/Enemy Renderer
+// HD Sprite Atlas Loader & Renderer (Luffy, Zoro, and 4 Animated Marine/Pirate Enemies)
+// Zero fake procedural characters — every entity renders from crisp 2x HD extracted atlases!
 
 export class SpriteManager {
   constructor() {
@@ -20,7 +21,7 @@ export class SpriteManager {
       icon_meat: 'assets/icons/meat_small.png',
       icon_chest: 'assets/icons/chest_epic.png',
       icon_gem: 'assets/icons/gem_1.png',
-      // Preload all combat skill, blessing, and shop icons so they never miss
+      // Preload all combat skill, blessing, and shop icons
       sk_armament: 'assets/icons/sk_armament.png',
       sk_conqueror: 'assets/icons/sk_conqueror.png',
       sk_observation: 'assets/icons/sk_observation.png',
@@ -78,125 +79,40 @@ export class SpriteManager {
     this.ready = true;
   }
 
-  drawHero(ctx, spriteType, animName, animTime, x, y, z, facing, scale = 1.45, tint = null, flash = 0) {
-    // Ground shadow
+  drawHero(ctx, spriteType, animName, animTime, x, y, z, facing, scale = 1.55, tint = null, flash = 0) {
+    // Ground contact shadow
     ctx.save();
-    ctx.fillStyle = 'rgba(10, 15, 25, 0.42)';
+    ctx.fillStyle = 'rgba(10, 15, 25, 0.44)';
     ctx.beginPath();
-    ctx.ellipse(x, y + 2, 22 * (scale / 1.45), 9 * (scale / 1.45), 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y + 3, 24 * (scale / 1.55), 10 * (scale / 1.55), 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    const atlas = this.atlases[spriteType];
-    if (atlas) {
-      const anim = atlas.meta.animations[animName] || atlas.meta.animations.idle;
-      const totalFrames = anim.frames;
-      const rawFrame = Math.floor(animTime * anim.fps);
-      const frame = anim.loop ? (rawFrame % totalFrames) : Math.min(totalFrames - 1, rawFrame);
-      const cw = atlas.meta.cellW;
-      const ch = atlas.meta.cellH;
-      const sx = frame * cw;
-      const sy = anim.row * ch;
-      const dw = cw * scale;
-      const dh = ch * scale;
+    const atlas = this.atlases[spriteType] || this.atlases.luffy;
+    if (!atlas) return;
 
-      ctx.save();
-      ctx.translate(x, y - z);
-      if (facing < 0) ctx.scale(-1, 1);
-      if (flash > 0) {
-        ctx.filter = 'brightness(2.2) saturate(0.3)';
-      } else if (tint) {
-        ctx.shadowColor = tint;
-        ctx.shadowBlur = 12;
-      }
-      ctx.drawImage(atlas.img, sx, sy, cw, ch, -dw / 2, -dh + 8, dw, dh);
-      ctx.restore();
-      return;
-    }
+    const anim = atlas.meta.animations[animName] || atlas.meta.animations.idle;
+    const totalFrames = anim.frames;
+    const rawFrame = Math.floor(animTime * anim.fps);
+    const frame = anim.loop ? (rawFrame % totalFrames) : Math.min(totalFrames - 1, rawFrame);
+    const cw = atlas.meta.cellW;
+    const ch = atlas.meta.cellH;
+    const hd = atlas.meta.hdScale || 1;
+    const dw = (cw / hd) * scale;
+    const dh = (ch / hd) * scale;
 
-    // Stylized cel-shaded fallback for Sanji, Nami, Chopper
-    this.drawStylizedCrew(ctx, spriteType, animName, animTime, x, y - z, facing, scale, flash);
-  }
-
-  drawStylizedCrew(ctx, type, animName, t, x, y, facing, scale, flash) {
-    const s = scale * 0.72;
-    const bob = animName === 'run' ? Math.abs(Math.sin(t * 14)) * 6 : Math.sin(t * 5) * 2;
-    const attacking = animName !== 'idle' && animName !== 'run';
     ctx.save();
-    ctx.translate(x, y - bob);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.translate(x, y - z);
     if (facing < 0) ctx.scale(-1, 1);
-    if (flash > 0) ctx.filter = 'brightness(2.2)';
-
-    const colors = {
-      sanji:   { suit: '#1e293b', shirt: '#eab308', hair: '#facc15', accent: '#38bdf8' },
-      nami:    { suit: '#0ea5e9', shirt: '#f97316', hair: '#fb923c', accent: '#fde047' },
-      chopper: { suit: '#b45309', shirt: '#ec4899', hair: '#92400e', accent: '#f472b6' },
-    }[type] || { suit: '#1e293b', shirt: '#ef4444', hair: '#facc15', accent: '#38bdf8' };
-
-    // Legs
-    const legSwing = animName === 'run' ? Math.sin(t * 14) * 10 : 0;
-    ctx.lineWidth = 2.4;
-    ctx.strokeStyle = '#0f172a';
-    ctx.fillStyle = colors.suit;
-    // Back leg
-    ctx.beginPath();
-    ctx.roundRect(-9 * s, -22 * s, 8 * s, 22 * s, 3);
-    ctx.fill(); ctx.stroke();
-    // Front leg (kicks out for Sanji!)
-    ctx.save();
-    ctx.translate(4 * s, -20 * s);
-    ctx.rotate(attacking && type === 'sanji' ? -1.25 : legSwing * 0.05);
-    ctx.beginPath();
-    ctx.roundRect(-4 * s, 0, 8 * s, 23 * s, 3);
-    ctx.fill(); ctx.stroke();
-    if (attacking && type === 'sanji') {
-      // Diable Jambe blue-orange flame around leg
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.8)';
-      ctx.beginPath();
-      ctx.arc(0, 18 * s, 12 * s, 0, Math.PI * 2);
-      ctx.fill();
+    if (flash > 0) {
+      ctx.filter = 'brightness(2.2) saturate(0.3)';
+    } else if (tint) {
+      ctx.shadowColor = tint;
+      ctx.shadowBlur = 14;
     }
-    ctx.restore();
-
-    // Torso
-    ctx.fillStyle = colors.suit;
-    ctx.beginPath();
-    ctx.roundRect(-13 * s, -48 * s, 26 * s, 28 * s, 6);
-    ctx.fill(); ctx.stroke();
-    // Tie / shirt V
-    ctx.fillStyle = colors.shirt;
-    ctx.beginPath();
-    ctx.moveTo(-4 * s, -48 * s);
-    ctx.lineTo(4 * s, -48 * s);
-    ctx.lineTo(0, -34 * s);
-    ctx.closePath();
-    ctx.fill();
-
-    // Head
-    ctx.fillStyle = '#fed7aa';
-    ctx.beginPath();
-    ctx.arc(0, -58 * s, 12 * s, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
-
-    // Hair / Hat
-    ctx.fillStyle = colors.hair;
-    ctx.beginPath();
-    ctx.arc(0, -61 * s, 12.5 * s, Math.PI * 0.95, Math.PI * 2.15);
-    ctx.fill(); ctx.stroke();
-    if (type === 'chopper') {
-      // Chopper pink hat
-      ctx.fillStyle = '#ec4899';
-      ctx.beginPath();
-      ctx.roundRect(-13 * s, -77 * s, 26 * s, 15 * s, 6);
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(-3 * s, -73 * s, 6 * s, 2 * s);
-      ctx.fillRect(-1 * s, -75 * s, 2 * s, 6 * s);
-    }
-
-    // Eyes
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(3 * s, -60 * s, 3 * s, 3 * s);
+    ctx.drawImage(atlas.img, frame * cw, anim.row * ch, cw, ch, -dw / 2, -dh + 10, dw, dh);
     ctx.restore();
   }
 
@@ -210,10 +126,13 @@ export class SpriteManager {
     const frame = anim.start + Math.min(anim.frames - 1, rawFrame);
     const cw = atlas.meta.cellW;
     const ch = atlas.meta.cellH;
-    const dw = cw * c.scale;
-    const dh = ch * c.scale;
+    const hd = atlas.meta.hdScale || 1;
+    const dw = (cw / hd) * c.scale;
+    const dh = (ch / hd) * c.scale;
 
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.globalAlpha = Math.max(0, Math.min(1, c.life * 2.2));
     ctx.translate(c.x, c.y);
     if (c.facing < 0) ctx.scale(-1, 1);
@@ -222,232 +141,79 @@ export class SpriteManager {
   }
 
   drawEnemy(ctx, e, t) {
-    const { x, y, z = 0, facing = 1, kind = 'swordsman', state = 'move', hitFlash = 0, stunned = 0 } = e;
+    const { x, y, z = 0, facing = 1, kind = 'marine_swordsman', state = 'move', hitFlash = 0, stunned = 0 } = e;
     const isBoss = kind === 'boss';
     const isCaptain = kind === 'captain';
-    const sc = isBoss ? 1.55 : isCaptain ? 1.28 : 1.0;
+    const sc = isBoss ? 1.62 : isCaptain ? 1.26 : 1.0;
 
-    // Ground shadow
+    // Ground shadow + Elite/Boss Haki Aura rings
     ctx.save();
-    ctx.fillStyle = isBoss ? 'rgba(185, 28, 28, 0.35)' : 'rgba(10, 15, 25, 0.42)';
+    ctx.fillStyle = isBoss ? 'rgba(185, 28, 28, 0.42)' : 'rgba(10, 15, 25, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(x, y + 2, 20 * sc, 8 * sc, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y + 3, 22 * sc, 9 * sc, 0, 0, Math.PI * 2);
     ctx.fill();
-    if (isCaptain) {
-      // Gold elite aura ring under captains
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.78)';
-      ctx.lineWidth = 2.5;
+    if (isCaptain || isBoss) {
+      const auraColor = isBoss ? (e.bossAura || '#ef4444') : '#fbbf24';
+      const pulse = Math.sin(t * 8 + (e.seed || 0)) * 4;
+      ctx.strokeStyle = auraColor;
+      ctx.lineWidth = isBoss ? 3.5 : 2.5;
       ctx.beginPath();
-      ctx.ellipse(x, y + 2, 26, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y + 3, 28 * sc + pulse, 11 * sc + pulse * 0.4, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();
 
-    // Use real extracted sprite atlas for Marine Swordsman, Marine Rifleman, Pirate Swordsman, Pirate Pistol, and Captains!
     const atlas = this.atlases.enemies;
-    const spriteKey = e.spriteKey;
-    if (!isBoss && atlas && spriteKey && atlas.meta.enemies[spriteKey]) {
-      const def = atlas.meta.enemies[spriteKey];
-      const anim = def[state] || def.move || def.idle;
-      const animT = e.animTime != null ? e.animTime : t + (e.seed || 0);
-      const rawFrame = Math.floor(animT * anim.fps);
-      const offset = anim.loop ? (rawFrame % anim.frames) : Math.min(anim.frames - 1, rawFrame);
-      const frame = anim.start + offset;
-      const cw = atlas.meta.cellW;
-      const ch = atlas.meta.cellH;
-      const scale = isCaptain ? 1.72 : 1.44;
-      const dw = cw * scale;
-      const dh = ch * scale;
+    if (!atlas) return;
+    const spriteKey = e.spriteKey || 'marine_swordsman';
+    const def = atlas.meta.enemies[spriteKey] || atlas.meta.enemies.marine_swordsman;
+    const anim = def[state] || def.move || def.idle;
+    const animT = e.animTime != null ? e.animTime : t + (e.seed || 0);
+    const rawFrame = Math.floor(animT * anim.fps);
+    const offset = anim.loop ? (rawFrame % anim.frames) : Math.min(anim.frames - 1, rawFrame);
+    const frame = anim.start + offset;
 
-      ctx.save();
-      ctx.translate(x, y - z);
-      if (facing < 0) ctx.scale(-1, 1);
-      if (hitFlash > 0) {
-        ctx.filter = 'brightness(2.4) saturate(0.25)';
-      } else if (isCaptain) {
-        ctx.shadowColor = '#f59e0b';
-        ctx.shadowBlur = 10;
-      }
-      ctx.drawImage(atlas.img, frame * cw, anim.row * ch, cw, ch, -dw / 2, -dh + 10, dw, dh);
-      ctx.restore();
-
-      // Telegraph exclamation mark above head
-      if (state === 'windup') {
-        ctx.save();
-        ctx.fillStyle = '#ef4444';
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 3;
-        ctx.font = `900 ${Math.round(18 * sc)}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.strokeText('!', x, y - z - 66 * sc);
-        ctx.fillText('!', x, y - z - 66 * sc);
-        ctx.restore();
-      }
-
-      // Stun stars
-      if (stunned > 0) {
-        ctx.save();
-        ctx.translate(x, y - z - 68 * sc);
-        for (let i = 0; i < 3; i++) {
-          const a = t * 6 + (i * Math.PI * 2) / 3;
-          ctx.fillStyle = '#fde047';
-          ctx.beginPath();
-          ctx.arc(Math.cos(a) * 14, Math.sin(a) * 5, 3.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-
-      // Mini HP bar
-      if (e.hp < e.maxHp || isCaptain) {
-        const bw = 36 * sc;
-        const bx = x - bw / 2;
-        const by = y - z - 66 * sc;
-        ctx.fillStyle = 'rgba(15,23,42,0.85)';
-        ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
-        ctx.fillStyle = isCaptain ? '#f59e0b' : '#ef4444';
-        ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 4);
-      }
-      return;
-    }
-
-    const bob = state === 'move' ? Math.abs(Math.sin(t * 10 + e.seed)) * 5 : Math.sin(t * 4 + e.seed) * 1.5;
-    const knockTilt = state === 'hit' ? -0.35 : 0;
+    const cw = atlas.meta.cellW;
+    const ch = atlas.meta.cellH;
+    const hd = atlas.meta.hdScale || 1;
+    const scale = isBoss ? 2.25 : isCaptain ? 1.78 : 1.48;
+    const dw = (cw / hd) * scale;
+    const dh = (ch / hd) * scale;
 
     ctx.save();
-    ctx.translate(x, y - z - bob);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.translate(x, y - z);
     if (facing < 0) ctx.scale(-1, 1);
-    ctx.rotate(knockTilt);
-    if (hitFlash > 0) ctx.filter = 'brightness(2.5) saturate(0.2)';
-
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = '#0f172a';
-
-    // Flowing White Justice Cape for Captains & Bosses (matches IMG_7090!)
-    if (isCaptain || isBoss) {
-      const wave = Math.sin(t * 8 + e.seed) * 5;
-      ctx.fillStyle = isBoss && e.stageStyle === 'wano' ? '#4c1d95' : '#f8fafc';
-      ctx.beginPath();
-      ctx.moveTo(-12 * sc, -44 * sc);
-      ctx.quadraticCurveTo(-26 * sc, -24 * sc + wave, -24 * sc, -4 * sc);
-      ctx.lineTo(14 * sc, -6 * sc);
-      ctx.quadraticCurveTo(18 * sc, -24 * sc, 12 * sc, -44 * sc);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-
-      // Gold epaulets
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(-15 * sc, -46 * sc, 7 * sc, 5 * sc);
-      ctx.fillRect(8 * sc, -46 * sc, 7 * sc, 5 * sc);
-    }
-
-    // Legs
-    const stride = state === 'move' ? Math.sin(t * 10 + e.seed) * 6 : 0;
-    ctx.fillStyle = '#1e3a5f';
-    ctx.beginPath();
-    ctx.roundRect((-9 + stride * 0.4) * sc, -20 * sc, 7 * sc, 20 * sc, 3);
-    ctx.fill(); ctx.stroke();
-    ctx.beginPath();
-    ctx.roundRect((2 - stride * 0.4) * sc, -20 * sc, 7 * sc, 20 * sc, 3);
-    ctx.fill(); ctx.stroke();
-
-    // Torso
-    if (isBoss) {
-      ctx.fillStyle = e.stageStyle === 'marine' ? '#b91c1c' : e.stageStyle === 'sabaody' ? '#334155' : '#581c87';
-    } else if (e.stageStyle === 'wano') {
-      ctx.fillStyle = isCaptain ? '#991b1b' : '#475569';
-    } else {
-      ctx.fillStyle = '#f1f5f9'; // Classic Marine white tunic
-    }
-    ctx.beginPath();
-    ctx.roundRect(-12 * sc, -44 * sc, 24 * sc, 26 * sc, 5);
-    ctx.fill(); ctx.stroke();
-
-    // Blue Marine neckerchief
-    if (!isBoss && e.stageStyle !== 'wano') {
-      ctx.fillStyle = '#2563eb';
-      ctx.beginPath();
-      ctx.moveTo(-8 * sc, -43 * sc);
-      ctx.lineTo(8 * sc, -43 * sc);
-      ctx.lineTo(0, -34 * sc);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Head
-    ctx.fillStyle = isBoss && e.stageStyle === 'sabaody' ? '#94a3b8' : '#fdba74';
-    ctx.beginPath();
-    ctx.arc(0, -53 * sc, 10.5 * sc, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
-
-    // Marine Cap / Boss Horns / Samurai Helmet
-    if (isBoss && e.stageStyle === 'wano') {
-      // Kaido horns
-      ctx.fillStyle = '#e2e8f0';
-      ctx.beginPath();
-      ctx.moveTo(-8 * sc, -60 * sc); ctx.lineTo(-18 * sc, -76 * sc); ctx.lineTo(-3 * sc, -63 * sc); ctx.fill(); ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(8 * sc, -60 * sc); ctx.lineTo(18 * sc, -76 * sc); ctx.lineTo(3 * sc, -63 * sc); ctx.fill(); ctx.stroke();
-    } else {
-      ctx.fillStyle = isBoss && e.stageStyle === 'marine' ? '#dc2626' : '#f8fafc';
-      ctx.beginPath();
-      ctx.arc(0, -57 * sc, 11 * sc, Math.PI, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-      // Cap visor
-      ctx.fillStyle = '#1d4ed8';
-      ctx.fillRect(-4 * sc, -58 * sc, 16 * sc, 3.5 * sc);
-    }
-
-    // Angry eyes
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(2 * sc, -54 * sc, 3 * sc, 2.5 * sc);
-
-    // Weapon!
-    const atkSwing = state === 'attack' ? Math.sin((e.atkTimer || 0) * 18) * 1.4 : 0;
-    ctx.save();
-    ctx.translate(10 * sc, -34 * sc);
-    ctx.rotate(atkSwing);
-    if (kind === 'rifleman') {
-      // Musket rifle
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(-4 * sc, -2 * sc, 16 * sc, 5 * sc);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(10 * sc, -2 * sc, 16 * sc, 3.5 * sc);
-      ctx.strokeRect(-4 * sc, -2 * sc, 30 * sc, 4.5 * sc);
+    if (hitFlash > 0) {
+      ctx.filter = 'brightness(2.3) saturate(0.25)';
     } else if (isBoss) {
-      // Magma Fist / Kanabo / Laser Arm
-      ctx.fillStyle = e.stageStyle === 'marine' ? '#f97316' : e.stageStyle === 'sabaody' ? '#facc15' : '#312e81';
-      ctx.beginPath();
-      ctx.roundRect(0, -16 * sc, 11 * sc, 32 * sc, 4);
-      ctx.fill(); ctx.stroke();
-    } else {
-      // Marine Cutlass sword
-      ctx.fillStyle = '#e2e8f0';
-      ctx.beginPath();
-      ctx.moveTo(2 * sc, 0);
-      ctx.lineTo(24 * sc, -14 * sc);
-      ctx.lineTo(20 * sc, -4 * sc);
-      ctx.lineTo(2 * sc, 4 * sc);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(-2 * sc, -2 * sc, 5 * sc, 7 * sc);
+      ctx.shadowColor = e.bossAura || '#ef4444';
+      ctx.shadowBlur = 18;
+    } else if (isCaptain) {
+      ctx.shadowColor = '#f59e0b';
+      ctx.shadowBlur = 10;
     }
+    ctx.drawImage(atlas.img, frame * cw, anim.row * ch, cw, ch, -dw / 2, -dh + 10, dw, dh);
     ctx.restore();
 
-    // Telegraph exclamation mark
+    // Telegraph exclamation mark above head
     if (state === 'windup') {
+      ctx.save();
       ctx.fillStyle = '#ef4444';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
       ctx.font = `900 ${Math.round(18 * sc)}px sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText('!', 0, -72 * sc);
+      ctx.strokeText('!', x, y - z - 68 * sc);
+      ctx.fillText('!', x, y - z - 68 * sc);
+      ctx.restore();
     }
-    ctx.restore();
 
-    // Stun stars above head
+    // Stun stars
     if (stunned > 0) {
       ctx.save();
-      ctx.translate(x, y - z - 74 * sc);
+      ctx.translate(x, y - z - 70 * sc);
       for (let i = 0; i < 3; i++) {
         const a = t * 6 + (i * Math.PI * 2) / 3;
         ctx.fillStyle = '#fde047';
@@ -458,12 +224,12 @@ export class SpriteManager {
       ctx.restore();
     }
 
-    // Mini HP bar above enemy
-    if (!isBoss && e.hp < e.maxHp) {
-      const bw = 34 * sc;
+    // Mini HP bar above normal & captain enemies (Boss has top HUD bar)
+    if (!isBoss && (e.hp < e.maxHp || isCaptain)) {
+      const bw = 38 * sc;
       const bx = x - bw / 2;
-      const by = y - z - 72 * sc;
-      ctx.fillStyle = 'rgba(15,23,42,0.85)';
+      const by = y - z - 68 * sc;
+      ctx.fillStyle = 'rgba(15,23,42,0.88)';
       ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
       ctx.fillStyle = isCaptain ? '#f59e0b' : '#ef4444';
       ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 4);
@@ -473,8 +239,7 @@ export class SpriteManager {
   drawProp(ctx, p) {
     ctx.save();
     ctx.translate(p.x, p.y);
-    // Shadow
-    ctx.fillStyle = 'rgba(10,15,25,0.36)';
+    ctx.fillStyle = 'rgba(10,15,25,0.38)';
     ctx.beginPath();
     ctx.ellipse(0, 4, 20, 8, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -484,17 +249,14 @@ export class SpriteManager {
     ctx.strokeStyle = '#1c1917';
 
     if (p.type === 'barrel') {
-      // Pirate wooden barrel
       ctx.fillStyle = '#92400e';
       ctx.beginPath();
       ctx.ellipse(0, -14, 15, 19, 0, 0, Math.PI * 2);
       ctx.fill(); ctx.stroke();
-      // Iron bands
       ctx.strokeStyle = '#475569';
       ctx.lineWidth = 3.2;
       ctx.beginPath(); ctx.moveTo(-14, -20); ctx.lineTo(14, -20); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-14, -8); ctx.lineTo(14, -8); ctx.stroke();
-      // Top lid
       ctx.fillStyle = '#b45309';
       ctx.strokeStyle = '#1c1917';
       ctx.lineWidth = 1.8;
@@ -502,7 +264,6 @@ export class SpriteManager {
       ctx.ellipse(0, -29, 12, 5, 0, 0, Math.PI * 2);
       ctx.fill(); ctx.stroke();
     } else {
-      // Supply crate (isometric diamond box)
       ctx.fillStyle = '#b45309';
       ctx.beginPath();
       ctx.roundRect(-16, -32, 32, 32, 3);

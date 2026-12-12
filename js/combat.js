@@ -198,7 +198,16 @@ export class CombatEngine {
     this.activeIdx = 0;
     const activeId = crewIds[0];
     const stats = this.storage.getCharStats(activeId);
-    const sp = this.mapData.spawn;
+    let sp = this.mapData.spawn;
+    if (!this.isWalkable(sp.x, sp.y, true) && this.walkableCells.length) {
+      let best = this.walkableCells[0], bestD = Infinity;
+      for (const cell of this.walkableCells) {
+        if (!this.isWalkable(cell.x, cell.y, true)) continue;
+        const d = Math.hypot(cell.x - sp.x, cell.y - sp.y);
+        if (d < bestD) { bestD = d; best = cell; }
+      }
+      sp = { x: best.x, y: best.y };
+    }
 
     this.player = {
       id: activeId,

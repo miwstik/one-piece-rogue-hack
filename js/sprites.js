@@ -242,9 +242,10 @@ export class SpriteManager {
   drawEnvSprite(ctx, p) {
     const img = this.envImages[p.sprite];
     if (!img) return;
-    // Assets from IMG_7107 & IMG_7110 are extracted at 2x HD -> normalize display scale cleanly
-    const isWallOrGate = p.sprite.startsWith('wall_') || p.sprite.startsWith('gate_') || p.sprite.startsWith('arch_') || p.sprite.startsWith('rail_') || p.sprite.startsWith('corner_') || p.sprite.startsWith('pillar_') || p.sprite.startsWith('door_') || p.sprite.startsWith('bollard_');
-    const baseRatio = isWallOrGate ? 0.78 : 0.72;
+    const isModWall = p.sprite.startsWith('mw_') || p.sprite.startsWith('tw_') || p.sprite.startsWith('cw_') || p.sprite.startsWith('rw_');
+    const isOldWall = p.sprite.startsWith('wall_') || p.sprite.startsWith('gate_') || p.sprite.startsWith('arch_') || p.sprite.startsWith('rail_') || p.sprite.startsWith('corner_') || p.sprite.startsWith('pillar_') || p.sprite.startsWith('door_') || p.sprite.startsWith('bollard_');
+    const isWallOrGate = isModWall || isOldWall;
+    const baseRatio = isModWall ? 0.65 : isOldWall ? 0.78 : 0.72;
     const dw = img.width * baseRatio * (p.scale || 1.0);
     const dh = img.height * baseRatio * (p.scale || 1.0);
 
@@ -252,7 +253,6 @@ export class SpriteManager {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    // Subtle ground contact shadow for freestanding props
     if (!isWallOrGate && (p.radius || p.destructible)) {
       ctx.fillStyle = p.explosive ? 'rgba(239, 68, 68, 0.28)' : 'rgba(10, 15, 25, 0.34)';
       ctx.beginPath();
@@ -260,10 +260,12 @@ export class SpriteManager {
       ctx.fill();
     }
 
+    ctx.translate(p.x, p.y);
+    if (p.flipX) ctx.scale(-1, 1);
     if (p.hitFlash > 0) {
       ctx.filter = 'brightness(2.2) saturate(0.35)';
     }
-    ctx.drawImage(img, p.x - dw / 2, p.y - dh + (p.oyDraw || 14), dw, dh);
+    ctx.drawImage(img, -dw / 2, -dh + (p.oyDraw || 14), dw, dh);
     ctx.restore();
   }
 }

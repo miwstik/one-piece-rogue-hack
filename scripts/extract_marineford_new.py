@@ -16,9 +16,9 @@ SRC_DIR = "/home/antigravity/upload/15a943c2-d920-44c1-877c-e765bcfe0408"
 OUT_DIR = "/home/antigravity/miwstik/one-piece-rogue-hack/assets/env"
 os.makedirs(OUT_DIR, exist_ok=True)
 
-# Raw top diamond of floor_only is 313 x 164 (1.9085:1).
-# Scaling Y by 156.5 / 164.0 = 0.9543 normalizes ALL pieces uniformly to exact 2.000:1!
-NORM_Y = 156.5 / 164.0
+# Measured straight diagonal edge slope of BOTH floor_only (100/54 = 1.8519) and wall_nw/ne (120/65 = 1.8462)
+# Scaling Y by 1.8462 / 2.0000 = 0.9231 normalizes ALL floors, walls, and stairs to EXACT 2.0000:1!
+NORM_Y = 1.8462 / 2.0
 
 
 def extract_piece(img, box, scale_x=1.0, scale_y=NORM_Y):

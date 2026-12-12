@@ -3,7 +3,8 @@
 
 export const TILE_W = 148;
 export const TILE_H = 74; // Exact 2:1 isometric diamond ratio matching floors, walls & stairs!
-export const ELEV_H = 54; // Exact vertical rise of one modular Marineford staircase flight!
+export const ELEV_H = 52; // Exact vertical rise of one modular Marineford staircase flight (at strict 2:1)!
+export const MF_WALL_RATIO = 74 / 146; // Exact 0.50685 ratio so each mf_wall straight base spans 74.0px x 37.0px (0px stair-stepping!)
 export const GRID_SIZE = 20;
 export const WORLD_W = 3360;
 export const WORLD_H = 1920;
@@ -151,15 +152,7 @@ function buildMarineford() {
   const backWalls = [];
 
   // 14x14 Grand 2-Tier L-Shaped Fortress (c = 2..15, r = 2..15)
-  // - Upper L-Terrace (elev = 1): r <= 6 OR c <= 6
-  // - Grand Transition Band (r = 7, c >= 7) & (c = 7, r >= 7):
-  //     * (7, 7)             : Concave corner staircase (mf_stair_corner)
-  //     * (8, 7), (9, 7)     : Seamless open stairs climbing NE (mf_stair_open)
-  //     * (7, 8), (7, 9)     : Seamless open stairs climbing NW (mf_stair_open flipped)
-  //     * (12, 7), (13, 7)   : Twin walled staircases climbing NE (mf_stair_ne)
-  //     * (7, 12), (7, 13)   : Twin walled staircases climbing NW (mf_stair_nw)
-  //     * Remaining (r=7/c=7): Retaining castle walls (mf_wall_ne/nw + lantern alternation), solid!
-  // - Lower Sunken Battle Courtyard (elev = 0): c = 8..15, r = 8..15 + central raised stepped podium (mf_stair_landing)
+  // Retaining walls & stairs are rendered in strict (c+r) painter's order so stairs ALWAYS hide walls behind them!
   for (let r = 2; r <= 15; r++) {
     for (let c = 2; c <= 15; c++) {
       if (r <= 6 || c <= 6) {
@@ -175,40 +168,36 @@ function buildMarineford() {
       } else if (c === 7 && (r === 12 || r === 13)) {
         grid[r][c] = { tile: 'mf_floor', solid: false, elev: 0.5, stairType: 'nw' };
       } else if (r === 7) {
-        // Retaining wall along the NE edge of (c, 7) supporting upper terrace (c, 6)
-        grid[r][c] = { tile: 'mf_floor', solid: true, elev: 0, retWall: 'ne' };
-        const sp = (c % 2 === 0) ? 'mf_wall_ne_lamp' : 'mf_wall_ne';
-        addProp(structures, grid, c, r, sp, {
-          blockTile: true,
-          ox: TILE_W * 0.25,
-          oy: -TILE_H * 0.25,
-          oyDraw: 22,
-          zBias: 18, // Sorts cleanly in front of upper terrace (r=6) and behind lower courtyard (r=8)!
-        });
+        // Retaining wall along the NE edge of (c, 7) supporting upper terrace (c, 6) — solid collision, strict (c+r) render!
+        grid[r][c] = {
+          tile: 'mf_floor',
+          solid: true,
+          elev: 0,
+          retWall: 'ne',
+          retSprite: (c % 2 === 0) ? 'mf_wall_ne_lamp' : 'mf_wall_ne',
+        };
       } else if (c === 7) {
-        // Retaining wall along the NW edge of (7, r) supporting upper terrace (6, r)
-        grid[r][c] = { tile: 'mf_floor', solid: true, elev: 0, retWall: 'nw' };
-        const sp = (r % 2 === 0) ? 'mf_wall_nw_lamp' : 'mf_wall_nw';
-        addProp(structures, grid, c, r, sp, {
-          blockTile: true,
-          ox: -TILE_W * 0.25,
-          oy: -TILE_H * 0.25,
-          oyDraw: 22,
-          zBias: 18, // Sorts cleanly in front of upper terrace (c=6) and behind lower courtyard (c=8)!
-        });
+        // Retaining wall along the NW edge of (7, r) supporting upper terrace (6, r) — solid collision, strict (c+r) render!
+        grid[r][c] = {
+          tile: 'mf_floor',
+          solid: true,
+          elev: 0,
+          retWall: 'nw',
+          retSprite: (r % 2 === 0) ? 'mf_wall_nw_lamp' : 'mf_wall_nw',
+        };
       } else {
         grid[r][c] = { tile: 'mf_floor', solid: false, elev: 0 };
       }
     }
   }
 
-  // Continuous Outer North-East & North-West Fortress Walls (all at elev = 1, zero stair-stepping!)
+  // Continuous Outer North-East & North-West Fortress Walls (all at elev = 1, 0px stair-stepping!)
   for (let c = 2; c <= 15; c++) {
     backWalls.push({
       c, r: 2, elev: 1,
       ox: TILE_W * 0.25, oy: -TILE_H * 0.25,
       sprite: (c % 2 === 1) ? 'mf_wall_ne_lamp' : 'mf_wall_ne',
-      oyDraw: 21,
+      oyDraw: 23,
     });
   }
   for (let r = 2; r <= 15; r++) {
@@ -216,7 +205,7 @@ function buildMarineford() {
       c: 2, r, elev: 1,
       ox: -TILE_W * 0.25, oy: -TILE_H * 0.25,
       sprite: (r % 2 === 1) ? 'mf_wall_nw_lamp' : 'mf_wall_nw',
-      oyDraw: 21,
+      oyDraw: 23,
     });
   }
 
@@ -529,8 +518,7 @@ export function renderGroundToCanvas(mapData, envImages) {
   }
 
   const { grid, backWalls, dais } = mapData;
-  const mfFloorImg = envImages.mf_floor;
-  const mfRatio = mfFloorImg ? (TILE_W + 2) / mfFloorImg.width : 0.4762;
+  const mfWallRatio = MF_WALL_RATIO;
 
   const drawStair = (sp, wx, wy, targetW, oyDraw, flipX = false) => {
     const im = envImages[sp];
@@ -560,6 +548,16 @@ export function renderGroundToCanvas(mapData, envImages) {
       const dh = dw * (img.height / img.width);
       ctx.drawImage(img, pos.x - dw / 2, wy - TILE_H / 2 - 1, dw, dh);
 
+      // Retaining wall drawn in strict (c+r) painter's order -> stairs ahead (higher c+r) cleanly hide walls behind them!
+      if (cell.retWall && cell.retSprite && envImages[cell.retSprite]) {
+        const wim = envImages[cell.retSprite];
+        const wdw = wim.width * mfWallRatio;
+        const wdh = wim.height * mfWallRatio;
+        const wx = pos.x + (cell.retWall === 'ne' ? TILE_W * 0.25 : -TILE_W * 0.25);
+        const wwy = pos.y - TILE_H * 0.25;
+        ctx.drawImage(wim, wx - wdw / 2, wwy - wdh + 23, wdw, wdh);
+      }
+
       if (isStair) {
         if (cell.stairType === 'corner') {
           drawStair('mf_stair_corner', pos.x, pos.y, 158, 39, false);
@@ -576,7 +574,7 @@ export function renderGroundToCanvas(mapData, envImages) {
     }
   }
 
-  // Draw continuous outer back perimeter walls (Marineford elev=1 fortress rim) in painter's order
+  // Draw continuous outer back perimeter walls (Marineford elev=1 fortress rim) in strict (c+r) order with 0px stair-stepping
   if (backWalls && backWalls.length) {
     const sorted = [...backWalls].sort((a, b) => (a.c + a.r) - (b.c + b.r));
     for (const w of sorted) {
@@ -585,9 +583,9 @@ export function renderGroundToCanvas(mapData, envImages) {
       const pos = isoToWorld(w.c, w.r);
       const wx = pos.x + (w.ox || 0);
       const wy = pos.y + (w.oy || 0) - (w.elev || 0) * ELEV_H;
-      const dw = im.width * mfRatio;
-      const dh = im.height * mfRatio;
-      ctx.drawImage(im, wx - dw / 2, wy - dh + (w.oyDraw || 21), dw, dh);
+      const dw = im.width * mfWallRatio;
+      const dh = im.height * mfWallRatio;
+      ctx.drawImage(im, wx - dw / 2, wy - dh + (w.oyDraw || 23), dw, dh);
     }
   }
 
@@ -597,7 +595,7 @@ export function renderGroundToCanvas(mapData, envImages) {
     const pos = isoToWorld(dais.c, dais.r);
     const dw = TILE_W * 1.45;
     const dh = dw * (im.height / im.width);
-    ctx.drawImage(im, pos.x - dw / 2, pos.y - dh + 53, dw, dh);
+    ctx.drawImage(im, pos.x - dw / 2, pos.y - dh + 52, dw, dh);
   }
 
   return off;

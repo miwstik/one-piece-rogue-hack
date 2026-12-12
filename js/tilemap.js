@@ -1,13 +1,13 @@
 // True 2.5D Isometric Tilemap Engine & 3 Handcrafted One Piece Arenas
-// Seamless 30-variant HD Floors (IMG_7111) + 4 Modular Wall Themes (IMG_7112) + Props (IMG_7110)
+// Exact 2:1 Projection: Seamless 30-variant HD Floors + 44 Modular Wall Pieces + Props
 
 export const TILE_W = 148;
-export const TILE_H = 85; // Exact 1.74:1 axonometric diamond ratio matching seamless floors & modular walls!
+export const TILE_H = 74; // Exact 2:1 isometric diamond ratio matching floors & modular walls!
 export const GRID_SIZE = 20;
 export const WORLD_W = 3360;
-export const WORLD_H = 2120;
+export const WORLD_H = 1920;
 export const ORIGIN_X = 1680;
-export const ORIGIN_Y = 230;
+export const ORIGIN_Y = 210;
 
 export function isoToWorld(c, r) {
   return {
@@ -30,7 +30,7 @@ function tileHash(c, r) {
 }
 
 export const ENV_SPRITE_LIST = [
-  // 30 Seamless HD Floor Tiles (IMG_7111)
+  // 30 Seamless Exact 2:1 HD Floor Tiles
   'f_grass_1', 'f_grass_flowers', 'f_grass_path', 'f_dirt_grass', 'f_moss_earth',
   'f_sand_ripples', 'f_sand_shore', 'f_sand_grass', 'f_sand_planks', 'f_sand_dunes',
   'f_wood_light', 'f_wood_dark', 'f_wood_pier', 'f_wood_rings', 'f_wood_herringbone',
@@ -38,12 +38,12 @@ export const ENV_SPRITE_LIST = [
   'f_cobble_town', 'f_cobble_mosaic', 'f_brick_red', 'f_cobble_moss', 'f_stone_blocks',
   'f_ruins_carved', 'f_ruins_moss', 'f_rock_dark', 'f_rock_cracked', 'f_rock_cliff',
   'tile_water_pier',
-  // 41 New Modular Interconnectable Wall Pieces (IMG_7112)
+  // 44 Exact 2:1 Modular Interconnectable Wall Pieces (4 Themes)
   'mw_sw', 'mw_se', 'mw_corner_out', 'mw_corner_in', 'mw_t_junc', 'mw_x_junc', 'mw_post', 'mw_gate', 'mw_window', 'mw_low', 'mw_pillar',
-  'tw_sw', 'tw_se', 'tw_corner_out', 'tw_corner_in', 'tw_t_junc', 'tw_post', 'tw_door', 'tw_window', 'tw_rail', 'tw_pillar',
-  'cw_sw', 'cw_se', 'cw_corner_out', 'cw_corner_in', 'cw_t_junc', 'cw_post', 'cw_arch', 'cw_window', 'cw_low', 'cw_pillar',
-  'rw_sw', 'rw_se', 'rw_corner_out', 'rw_corner_in', 'rw_t_junc', 'rw_post', 'rw_arch', 'rw_window', 'rw_low', 'rw_pillar',
-  // Props & Decorations (IMG_7110)
+  'tw_sw', 'tw_se', 'tw_corner_out', 'tw_corner_in', 'tw_t_junc', 'tw_x_junc', 'tw_post', 'tw_door', 'tw_window', 'tw_rail', 'tw_pillar',
+  'cw_sw', 'cw_se', 'cw_corner_out', 'cw_corner_in', 'cw_t_junc', 'cw_x_junc', 'cw_post', 'cw_arch', 'cw_window', 'cw_low', 'cw_pillar',
+  'rw_sw', 'rw_se', 'rw_corner_out', 'rw_corner_in', 'rw_t_junc', 'rw_x_junc', 'rw_post', 'rw_arch', 'rw_window', 'rw_low', 'rw_pillar',
+  // Props & Decorations
   'chest_wood', 'chest_gold_open', 'chest_iron', 'chest_pirate',
   'barrel_single', 'barrel_stack', 'barrel_keg', 'barrel_tnt',
   'crate_single', 'crate_stack', 'crate_oranges', 'crate_fish',
@@ -141,55 +141,50 @@ function buildMarineford() {
   grid[6][16] = { tile: 'tile_water_pier', solid: true };
   grid[11][16] = { tile: 'tile_water_pier', solid: true };
 
-  // --- THEME 1: COHERENT MODULAR MARINE BASE FORTRESS WALLS ---
-  // North Corner (connects NW wall ↙ and NE wall ↘ seamlessly!)
-  addProp(structures, grid, 2, 2, 'mw_corner_in', { blockTile: true, scale: 1.05, oyDraw: 36 });
+  // --- THEME 1: EXACT 2:1 ALIGNED MARINE BASE FORTRESS WALLS (ZERO STAIR-STEPPING) ---
+  addProp(structures, grid, 2, 2, 'mw_corner_in', { blockTile: true, scale: 1.0, oyDraw: 35 });
 
-  // North-East Fortress Wall (r = 2, c = 3..14) using SE-aligned crenellated walls + barred windows
+  // North-East Fortress Wall (r = 2, c = 3..14)
   for (let c = 3; c <= 14; c++) {
-    const isWin = (c === 5 || c === 12);
-    const isArch = (c === 8 || c === 9);
     if (c === 8) {
-      addProp(structures, grid, c, 2, 'mw_gate', { blockTile: true, flipX: true, scale: 1.06, oyDraw: 36 });
-    } else if (isWin) {
-      addProp(structures, grid, c, 2, 'mw_window', { blockTile: true, flipX: true, scale: 1.05, oyDraw: 36 });
-    } else if (!isArch) {
-      addProp(structures, grid, c, 2, 'mw_se', { blockTile: true, scale: 1.05, oyDraw: 36 });
+      addProp(structures, grid, c, 2, 'mw_gate', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 35 });
+    } else if (c === 5 || c === 12) {
+      addProp(structures, grid, c, 2, 'mw_window', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 35 });
     } else {
-      addProp(structures, grid, c, 2, 'mw_se', { blockTile: true, scale: 1.05, oyDraw: 36 });
+      addProp(structures, grid, c, 2, 'mw_se', { blockTile: true, scale: 1.0, oyDraw: 35 });
     }
   }
-  addProp(structures, grid, 15, 2, 'mw_post', { blockTile: true, scale: 1.05, oyDraw: 30 });
+  addProp(structures, grid, 15, 2, 'mw_post', { blockTile: true, scale: 1.0, oyDraw: 26 });
 
-  // North-West Fortress Wall (c = 2, r = 3..14) using SW-aligned crenellated walls + Arched Marine Gate
+  // North-West Fortress Wall (c = 2, r = 3..14)
   for (let r = 3; r <= 14; r++) {
     if (r === 8) {
-      addProp(structures, grid, 2, r, 'mw_gate', { blockTile: true, scale: 1.06, oyDraw: 36 });
+      addProp(structures, grid, 2, r, 'mw_gate', { blockTile: true, scale: 1.0, oyDraw: 35 });
     } else if (r === 5 || r === 12) {
-      addProp(structures, grid, 2, r, 'mw_window', { blockTile: true, scale: 1.05, oyDraw: 36 });
+      addProp(structures, grid, 2, r, 'mw_window', { blockTile: true, scale: 1.0, oyDraw: 35 });
     } else {
-      addProp(structures, grid, 2, r, 'mw_sw', { blockTile: true, scale: 1.05, oyDraw: 36 });
+      addProp(structures, grid, 2, r, 'mw_sw', { blockTile: true, scale: 1.0, oyDraw: 35 });
     }
   }
-  addProp(structures, grid, 2, 15, 'mw_post', { blockTile: true, scale: 1.05, oyDraw: 30 });
-  addProp(structures, grid, 15, 15, 'mw_corner_out', { blockTile: true, scale: 1.04, oyDraw: 32 });
+  addProp(structures, grid, 2, 15, 'mw_post', { blockTile: true, scale: 1.0, oyDraw: 26 });
+  addProp(structures, grid, 15, 15, 'mw_corner_out', { blockTile: true, scale: 1.0, oyDraw: 33 });
 
   // Low Marine Battlement Barriers along South (r=15) & East (c=15) harbor fronts (open at piers!)
-  for (let c = 3; c <= 5; c++) addProp(structures, grid, c, 15, 'mw_low', { blockTile: true, flipX: true, scale: 1.04, oyDraw: 26 });
-  addProp(structures, grid, 6, 15, 'mw_post', { blockTile: true, scale: 1.0, oyDraw: 28 });
-  addProp(structures, grid, 11, 15, 'mw_post', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 28 });
-  for (let c = 12; c <= 14; c++) addProp(structures, grid, c, 15, 'mw_low', { blockTile: true, flipX: true, scale: 1.04, oyDraw: 26 });
+  for (let c = 3; c <= 5; c++) addProp(structures, grid, c, 15, 'mw_low', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 26 });
+  addProp(structures, grid, 6, 15, 'mw_post', { blockTile: true, scale: 0.98, oyDraw: 26 });
+  addProp(structures, grid, 11, 15, 'mw_post', { blockTile: true, flipX: true, scale: 0.98, oyDraw: 26 });
+  for (let c = 12; c <= 14; c++) addProp(structures, grid, c, 15, 'mw_low', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 26 });
 
-  for (let r = 3; r <= 5; r++) addProp(structures, grid, 15, r, 'mw_low', { blockTile: true, scale: 1.04, oyDraw: 26 });
-  addProp(structures, grid, 15, 6, 'mw_post', { blockTile: true, scale: 1.0, oyDraw: 28 });
-  addProp(structures, grid, 15, 11, 'mw_post', { blockTile: true, scale: 1.0, oyDraw: 28 });
-  for (let r = 12; r <= 14; r++) addProp(structures, grid, 15, r, 'mw_low', { blockTile: true, scale: 1.04, oyDraw: 26 });
+  for (let r = 3; r <= 5; r++) addProp(structures, grid, 15, r, 'mw_low', { blockTile: true, scale: 1.0, oyDraw: 26 });
+  addProp(structures, grid, 15, 6, 'mw_post', { blockTile: true, scale: 0.98, oyDraw: 26 });
+  addProp(structures, grid, 15, 11, 'mw_post', { blockTile: true, scale: 0.98, oyDraw: 26 });
+  for (let r = 12; r <= 14; r++) addProp(structures, grid, 15, r, 'mw_low', { blockTile: true, scale: 1.0, oyDraw: 26 });
 
   // Modular Marine Columns framing the central Anchor Plaza!
-  addProp(structures, grid, 6, 6, 'mw_pillar', { scale: 1.02, solid: true, radius: 26, oyDraw: 22 });
-  addProp(structures, grid, 11, 6, 'mw_pillar', { scale: 1.02, solid: true, radius: 26, oyDraw: 22 });
-  addProp(structures, grid, 6, 11, 'mw_pillar', { scale: 1.02, solid: true, radius: 26, oyDraw: 22 });
-  addProp(structures, grid, 11, 11, 'mw_pillar', { scale: 1.02, solid: true, radius: 26, oyDraw: 22 });
+  addProp(structures, grid, 6, 6, 'mw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 20 });
+  addProp(structures, grid, 11, 6, 'mw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 20 });
+  addProp(structures, grid, 6, 11, 'mw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 20 });
+  addProp(structures, grid, 11, 11, 'mw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 20 });
 
   // Marine Banners, Cannons, Sandbags & Harbor Mooring Posts
   addProp(structures, grid, 3, 7, 'flag_marine', { scale: 0.95, solid: true, radius: 22, oyDraw: 14 });
@@ -212,9 +207,9 @@ function buildMarineford() {
   addProp(structures, grid, 4, 11, 'chest_iron', { scale: 0.9, solid: true, radius: 28, oyDraw: 14 });
 
   // Theme 2 Timber Mooring Posts & Harbor Gear on the Wooden Piers!
-  addProp(structures, grid, 7, 17, 'tw_post', { scale: 0.92, solid: true, radius: 24, oyDraw: 18 });
+  addProp(structures, grid, 7, 17, 'tw_post', { scale: 0.94, solid: true, radius: 24, oyDraw: 20 });
   addProp(structures, grid, 10, 17, 'lifebuoy', { scale: 0.8, solid: false, oyDraw: 12 });
-  addProp(structures, grid, 17, 7, 'tw_post', { scale: 0.92, solid: true, radius: 24, oyDraw: 18 });
+  addProp(structures, grid, 17, 7, 'tw_post', { scale: 0.94, solid: true, radius: 24, oyDraw: 20 });
   addProp(structures, grid, 17, 10, 'anchor_1', { scale: 0.9, solid: true, radius: 26, oyDraw: 14 });
 
   const destList = [
@@ -285,40 +280,40 @@ function buildSabaody() {
   grid[16][7] = { tile: 'tile_water_pier', solid: true };
   grid[16][11] = { tile: 'tile_water_pier', solid: true };
 
-  // --- THEME 3: COHERENT WATER 7 / COASTAL TOWN WALLS ---
-  addProp(structures, grid, 3, 3, 'cw_corner_in', { blockTile: true, scale: 1.05, oyDraw: 36 });
+  // --- THEME 3: EXACT 2:1 WATER 7 / COASTAL TOWN WALLS ---
+  addProp(structures, grid, 3, 3, 'cw_corner_in', { blockTile: true, scale: 1.0, oyDraw: 35 });
 
-  // North-East Coastal Town Wall (r = 3, c = 4..13) with terracotta roofs, arched gateway & blue-shuttered windows!
+  // North-East Coastal Town Wall (r = 3, c = 4..13) with terracotta roofs, lantern arch & blue-shuttered windows!
   for (let c = 4; c <= 13; c++) {
     if (c === 8) {
-      addProp(structures, grid, c, 3, 'cw_arch', { blockTile: true, flipX: true, scale: 1.06, oyDraw: 34 });
+      addProp(structures, grid, c, 3, 'cw_post', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 35 });
     } else if (c === 6 || c === 11) {
-      addProp(structures, grid, c, 3, 'cw_window', { blockTile: true, flipX: true, scale: 1.04, oyDraw: 34 });
+      addProp(structures, grid, c, 3, 'cw_window', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 35 });
     } else {
-      addProp(structures, grid, c, 3, 'cw_se', { blockTile: true, scale: 1.05, oyDraw: 36 });
+      addProp(structures, grid, c, 3, 'cw_se', { blockTile: true, scale: 1.0, oyDraw: 35 });
     }
   }
-  addProp(structures, grid, 14, 3, 'cw_post', { blockTile: true, scale: 1.02, oyDraw: 28 });
+  addProp(structures, grid, 14, 3, 'cw_pillar', { blockTile: true, scale: 1.0, oyDraw: 26 });
 
-  // North-West Coastal Town Wall (c = 3, r = 4..12) with Pirate Tavern Arched Doorway & Shuttered Windows!
+  // North-West Coastal Town Wall (c = 3, r = 4..12) with Arched Gateway & Shuttered Windows!
   for (let r = 4; r <= 12; r++) {
     if (r === 8) {
-      addProp(structures, grid, 3, r, 'tw_door', { blockTile: true, scale: 1.05, oyDraw: 34 });
+      addProp(structures, grid, 3, r, 'cw_arch', { blockTile: true, scale: 1.0, oyDraw: 35 });
     } else if (r === 6 || r === 10) {
-      addProp(structures, grid, 3, r, 'cw_window', { blockTile: true, scale: 1.04, oyDraw: 34 });
+      addProp(structures, grid, 3, r, 'cw_window', { blockTile: true, scale: 1.0, oyDraw: 35 });
     } else {
-      addProp(structures, grid, 3, r, 'cw_sw', { blockTile: true, scale: 1.05, oyDraw: 36 });
+      addProp(structures, grid, 3, r, 'cw_sw', { blockTile: true, scale: 1.0, oyDraw: 35 });
     }
   }
-  addProp(structures, grid, 3, 13, 'cw_post', { blockTile: true, scale: 1.02, oyDraw: 28 });
+  addProp(structures, grid, 3, 13, 'cw_pillar', { blockTile: true, scale: 1.0, oyDraw: 26 });
 
   // Elegant Stucco Garden Balustrades & Timber Pier Railings framing the market & dock!
-  addProp(structures, grid, 6, 12, 'cw_low', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 22 });
-  addProp(structures, grid, 12, 12, 'cw_low', { blockTile: true, scale: 1.0, oyDraw: 22 });
-  addProp(structures, grid, 12, 6, 'cw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 20 });
-  addProp(structures, grid, 6, 6, 'cw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 20 });
-  addProp(structures, grid, 7, 15, 'tw_rail', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 22 });
-  addProp(structures, grid, 11, 15, 'tw_rail', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 22 });
+  addProp(structures, grid, 6, 12, 'cw_low', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 25 });
+  addProp(structures, grid, 12, 12, 'cw_low', { blockTile: true, scale: 1.0, oyDraw: 25 });
+  addProp(structures, grid, 12, 6, 'cw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 22 });
+  addProp(structures, grid, 6, 6, 'cw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 22 });
+  addProp(structures, grid, 7, 15, 'tw_rail', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 25 });
+  addProp(structures, grid, 11, 15, 'tw_rail', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 25 });
 
   // Market Stalls, Tables, Straw Hat Flag & Details
   addProp(structures, grid, 6, 5, 'stall_red', { blockTile: true, scale: 1.05, oyDraw: 22 });
@@ -333,7 +328,7 @@ function buildSabaody() {
   addProp(structures, grid, 13, 6, 'chest_gold_open', { scale: 0.95, solid: true, radius: 30, oyDraw: 14 });
   addProp(structures, grid, 12, 7, 'den_den_crate', { scale: 0.92, solid: true, radius: 22, oyDraw: 14 });
   addProp(structures, grid, 7, 6, 'hat_barrel', { scale: 0.92, solid: true, radius: 22, oyDraw: 14 });
-  addProp(structures, grid, 8, 17, 'tw_post', { scale: 0.92, solid: true, radius: 22, oyDraw: 18 });
+  addProp(structures, grid, 8, 17, 'tw_post', { scale: 0.94, solid: true, radius: 22, oyDraw: 20 });
   addProp(structures, grid, 10, 17, 'helm_wheel', { scale: 0.88, solid: true, radius: 24, oyDraw: 14 });
   addProp(structures, grid, 17, 9, 'telescope', { scale: 0.9, solid: true, radius: 22, oyDraw: 14 });
 
@@ -405,62 +400,62 @@ function buildWano() {
   fillRectFn(grid, 5, 9, 6, 10, (c, r) => (r === 9 ? 'f_wood_rings' : 'f_wood_dark'), false);
   fillRectFn(grid, 12, 9, 13, 10, (c, r) => (r === 9 ? 'f_wood_rings' : 'f_wood_dark'), false);
 
-  // --- THEME 4: COHERENT ANCIENT CARVED RUIN WALLS (Upper Citadel) ---
-  addProp(structures, grid, 2, 2, 'rw_corner_in', { blockTile: true, scale: 1.06, oyDraw: 36 });
+  // --- THEME 4: EXACT 2:1 ANCIENT CARVED RUIN WALLS (Upper Citadel) ---
+  addProp(structures, grid, 2, 2, 'rw_corner_in', { blockTile: true, scale: 1.0, oyDraw: 35 });
 
   for (let c = 3; c <= 15; c++) {
     if (c === 9) {
-      addProp(structures, grid, c, 2, 'rw_arch', { blockTile: true, flipX: true, scale: 1.08, oyDraw: 36 });
+      addProp(structures, grid, c, 2, 'rw_arch', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 35 });
     } else if (c === 5 || c === 13) {
-      addProp(structures, grid, c, 2, 'rw_window', { blockTile: true, flipX: true, scale: 1.06, oyDraw: 36 });
+      addProp(structures, grid, c, 2, 'rw_window', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 35 });
     } else {
-      addProp(structures, grid, c, 2, 'rw_se', { blockTile: true, scale: 1.06, oyDraw: 36 });
+      addProp(structures, grid, c, 2, 'rw_se', { blockTile: true, scale: 1.0, oyDraw: 35 });
     }
   }
-  addProp(structures, grid, 16, 2, 'rw_post', { blockTile: true, scale: 1.04, oyDraw: 28 });
+  addProp(structures, grid, 16, 2, 'rw_pillar', { blockTile: true, scale: 1.0, oyDraw: 26 });
 
   for (let r = 3; r <= 7; r++) {
     if (r === 5) {
-      addProp(structures, grid, 2, r, 'rw_arch', { blockTile: true, scale: 1.08, oyDraw: 36 });
+      addProp(structures, grid, 2, r, 'rw_post', { blockTile: true, scale: 1.0, oyDraw: 35 });
     } else {
-      addProp(structures, grid, 2, r, 'rw_sw', { blockTile: true, scale: 1.06, oyDraw: 36 });
+      addProp(structures, grid, 2, r, 'rw_sw', { blockTile: true, scale: 1.0, oyDraw: 35 });
     }
   }
 
   // Carved Ancient Stone Pillars framing both canal bridges!
-  addProp(structures, grid, 4, 8, 'rw_pillar', { scale: 1.05, solid: true, radius: 24, oyDraw: 22 });
-  addProp(structures, grid, 7, 8, 'rw_pillar', { scale: 1.05, solid: true, radius: 24, oyDraw: 22 });
-  addProp(structures, grid, 11, 8, 'rw_pillar', { scale: 1.05, solid: true, radius: 24, oyDraw: 22 });
-  addProp(structures, grid, 14, 8, 'rw_pillar', { scale: 1.05, solid: true, radius: 24, oyDraw: 22 });
+  addProp(structures, grid, 4, 8, 'rw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 22 });
+  addProp(structures, grid, 7, 8, 'rw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 22 });
+  addProp(structures, grid, 11, 8, 'rw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 22 });
+  addProp(structures, grid, 14, 8, 'rw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 22 });
 
   // Crumbling Ancient Low Walls along East edge of Upper Citadel
   for (let r = 3; r <= 7; r++) {
-    addProp(structures, grid, 16, r, r === 5 ? 'rw_pillar' : 'rw_low', { blockTile: true, scale: 1.02, oyDraw: 24 });
+    addProp(structures, grid, 16, r, r === 5 ? 'rw_pillar' : 'rw_low', { blockTile: true, scale: 1.0, oyDraw: 26 });
   }
 
-  // --- THEME 2: PIRATE TIMBER FORTRESS WALLS (Lower Bastion) ---
-  addProp(structures, grid, 2, 11, 'tw_post', { blockTile: true, scale: 1.0, oyDraw: 24 });
+  // --- THEME 2: EXACT 2:1 PIRATE TIMBER FORTRESS WALLS (Lower Bastion) ---
+  addProp(structures, grid, 2, 11, 'tw_pillar', { blockTile: true, scale: 1.0, oyDraw: 24 });
   for (let r = 12; r <= 16; r++) {
     if (r === 14) {
-      addProp(structures, grid, 2, r, 'tw_door', { blockTile: true, scale: 1.05, oyDraw: 34 });
+      addProp(structures, grid, 2, r, 'tw_door', { blockTile: true, scale: 1.0, oyDraw: 35 });
     } else if (r === 13 || r === 15) {
-      addProp(structures, grid, 2, r, 'tw_window', { blockTile: true, scale: 1.05, oyDraw: 34 });
+      addProp(structures, grid, 2, r, 'tw_window', { blockTile: true, scale: 1.0, oyDraw: 35 });
     } else {
-      addProp(structures, grid, 2, r, 'tw_sw', { blockTile: true, scale: 1.05, oyDraw: 34 });
+      addProp(structures, grid, 2, r, 'tw_sw', { blockTile: true, scale: 1.0, oyDraw: 35 });
     }
   }
-  addProp(structures, grid, 2, 17, 'tw_post', { blockTile: true, scale: 1.0, oyDraw: 24 });
+  addProp(structures, grid, 2, 17, 'tw_pillar', { blockTile: true, scale: 1.0, oyDraw: 24 });
 
-  // Timber Railings & Ruined Low Walls along South & East edges of Lower Bastion
+  // Timber Railings along South & East edges of Lower Bastion
   for (let c = 3; c <= 15; c++) {
     if (c === 9) continue;
-    if (c % 4 === 0) addProp(structures, grid, c, 17, 'tw_pillar', { blockTile: true, scale: 1.0, oyDraw: 22 });
-    else addProp(structures, grid, c, 17, 'tw_rail', { blockTile: true, flipX: true, scale: 1.02, oyDraw: 22 });
+    if (c % 4 === 0) addProp(structures, grid, c, 17, 'tw_pillar', { blockTile: true, scale: 1.0, oyDraw: 24 });
+    else addProp(structures, grid, c, 17, 'tw_rail', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 25 });
   }
   for (let r = 12; r <= 16; r++) {
-    addProp(structures, grid, 16, r, r === 14 ? 'tw_pillar' : 'tw_rail', { blockTile: true, scale: 1.02, oyDraw: 22 });
+    addProp(structures, grid, 16, r, r === 14 ? 'tw_pillar' : 'tw_rail', { blockTile: true, scale: 1.0, oyDraw: 25 });
   }
-  addProp(structures, grid, 16, 17, 'tw_corner_out', { blockTile: true, scale: 1.02, oyDraw: 30 });
+  addProp(structures, grid, 16, 17, 'tw_corner_out', { blockTile: true, scale: 1.0, oyDraw: 33 });
 
   // Citadel Props
   addProp(structures, grid, 9, 4, 'map_table', { scale: 1.05, solid: true, radius: 38, oyDraw: 16 });

@@ -242,10 +242,13 @@ export class SpriteManager {
   drawEnvSprite(ctx, p) {
     const img = this.envImages[p.sprite];
     if (!img) return;
+    const isMfWall = p.sprite.startsWith('mf_wall_');
     const isModWall = p.sprite.startsWith('mw_') || p.sprite.startsWith('tw_') || p.sprite.startsWith('cw_') || p.sprite.startsWith('rw_');
     const isOldWall = p.sprite.startsWith('wall_') || p.sprite.startsWith('gate_') || p.sprite.startsWith('arch_') || p.sprite.startsWith('rail_') || p.sprite.startsWith('corner_') || p.sprite.startsWith('pillar_') || p.sprite.startsWith('door_') || p.sprite.startsWith('bollard_');
-    const isWallOrGate = isModWall || isOldWall;
-    const baseRatio = isModWall ? 0.72 : isOldWall ? 0.78 : 0.72;
+    const isWallOrGate = isMfWall || isModWall || isOldWall;
+    const mfFloor = this.envImages.mf_floor;
+    const mfRatio = mfFloor ? (150 / mfFloor.width) : 0.4762;
+    const baseRatio = isMfWall ? mfRatio : isModWall ? 0.72 : isOldWall ? 0.78 : 0.72;
     const dw = img.width * baseRatio * (p.scale || 1.0);
     const dh = img.height * baseRatio * (p.scale || 1.0);
 

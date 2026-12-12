@@ -3,7 +3,7 @@
 import { CHARACTERS, STAGES } from './data.js';
 import {
   GRID_SIZE, WORLD_W, WORLD_H,
-  isoToWorld, worldToIso, buildStageMap, renderGroundToCanvas,
+  isoToWorld, worldToIso, getGroundElev, buildStageMap, renderGroundToCanvas,
 } from './tilemap.js';
 
 export class CombatEngine {
@@ -1339,8 +1339,9 @@ export class CombatEngine {
       }
     }
 
+    const pElev = getGroundElev(this.mapData, p.x, p.y);
     this.camera.x += (p.x - this.camera.x) * Math.min(1, dt * 7.5);
-    this.camera.y += (p.y - this.camera.y) * Math.min(1, dt * 7.5);
+    this.camera.y += ((p.y - pElev) - this.camera.y) * Math.min(1, dt * 7.5);
 
     if (Math.floor(this.time * 15) !== Math.floor((this.time - dt) * 15)) {
       this.emitHud();
@@ -1443,12 +1444,13 @@ export class CombatEngine {
       ctx.fillRect(0, 0, WORLD_W, WORLD_H);
     }
 
-    // 3. True 2.5D Y-Sorted Render Queue (Walls, Gates, Cannons, Stalls, Palms, Barrels, Heroes, Enemies!)
+    // 3. True 2.5D Y-Sorted Render Queue (Retaining Walls, Props, Heroes, Enemies with smooth Stair/Terrace Elevation!)
     const drawables = [];
     const viewMinX = camX - halfW - 220;
     const viewMaxX = camX + halfW + 220;
     const viewMinY = camY - halfH - 220;
-    const viewMaxY = camY + halfH + 260;
+    const viewMaxY = camY + halfH + 300;
+    const elevAt = (x, y) => getGroundElev(this.mapData, x, y);
 
     for (const st of this.structures) {
       if (st.x < viewMinX || st.x > viewMaxX || st.y < viewMinY || st.y > viewMaxY) continue;
@@ -1458,18 +1460,30 @@ export class CombatEngine {
       if (pr.x < viewMinX || pr.x > viewMaxX || pr.y < viewMinY || pr.y > viewMaxY) continue;
       drawables.push({ y: pr.y, fn: () => this.sprites.drawEnvSprite(ctx, pr) });
     }
-    for (const c of this.corpses) drawables.push({ y: c.y - 2, fn: () => this.sprites.drawDefeatedEnemy(ctx, c) });
-    for (const l of this.loots) drawables.push({ y: l.y, fn: () => this.drawLoot(ctx, l) });
-    for (const e of this.enemies) drawables.push({ y: e.y, fn: () => this.sprites.drawEnemy(ctx, e, this.time) });
+    for (const c of this.corpses) {
+      const ez = elevAt(c.x, c.y);
+      drawables.push({ y: c.y - 2, fn: () => this.sprites.drawDefeatedEnemy(ctx, ez ? { ...c, y: c.y - ez } : c) });
+    }
+    for (const l of this.loots) {
+      const ez = elevAt(l.x, l.y);
+      drawables.push({ y: l.y, fn: () => this.drawLoot(ctx, ez ? { ...l, y: l.y - ez } : l) });
+    }
+    for (const e of this.enemies) {
+      const ez = elevAt(e.x, e.y);
+      drawables.push({ y: e.y, fn: () => this.sprites.drawEnemy(ctx, ez ? { ...e, y: e.y - ez } : e, this.time) });
+    }
     if (this.assistUnit) {
       const a = this.assistUnit;
+      const ez = elevAt(a.x, a.y);
       drawables.push({
         y: a.y,
-        fn: () => this.sprites.drawHero(ctx, a.def.spriteType, a.anim, a.animTime, a.x, a.y, 0, a.facing, 1.48, a.def.accent, 0),
+        fn: () => this.sprites.drawHero(ctx, a.def.spriteType, a.anim, a.animTime, a.x, a.y - ez, 0, a.facing, 1.48, a.def.accent, 0),
       });
     }
 
     const p = this.player;
+    const pEz = elevAt(p.x, p.y);
+    const pDrawY = p.y - pEz;
     const isGear2 = p.def.spriteType === 'luffy' && (p.ultActiveTimer > 0 || p.def.alwaysGear2);
     drawables.push({
       y: p.y,
@@ -1479,7 +1493,7 @@ export class CombatEngine {
           ctx.strokeStyle = 'rgba(251, 113, 133, 0.78)';
           ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.ellipse(p.x, p.y + 3, 32 + Math.sin(this.time * 12) * 4, 13, 0, 0, Math.PI * 2);
+          ctx.ellipse(p.x, pDrawY + 3, 32 + Math.sin(this.time * 12) * 4, 13, 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }
@@ -1489,11 +1503,11 @@ export class CombatEngine {
           ctx.fillStyle = 'rgba(56, 189, 248, 0.10)';
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(p.x, p.y - 36, 36, 0, Math.PI * 2);
+          ctx.arc(p.x, pDrawY - 36, 36, 0, Math.PI * 2);
           ctx.fill(); ctx.stroke();
           ctx.restore();
         }
-        this.sprites.drawHero(ctx, p.def.spriteType, p.anim, p.animTime, p.x, p.y, p.z, p.facing, 1.56, isGear2 ? '#fb7185' : p.def.tint, p.hitFlash);
+        this.sprites.drawHero(ctx, p.def.spriteType, p.anim, p.animTime, p.x, pDrawY, p.z, p.facing, 1.56, isGear2 ? '#fb7185' : p.def.tint, p.hitFlash);
       },
     });
 
@@ -1507,11 +1521,12 @@ export class CombatEngine {
     // 5. Combat Particles
     for (const pt of this.particles) {
       const alpha = Math.max(0, pt.life / pt.maxLife);
+      const ez = elevAt(pt.x, pt.y);
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.fillStyle = pt.color;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.r * alpha + 1, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y - ez, pt.r * alpha + 1, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -1522,15 +1537,16 @@ export class CombatEngine {
     // 7. Floating Damage Popups
     for (const pp of this.popups) {
       const alpha = Math.min(1, (pp.life / pp.maxLife) * 1.4);
+      const ez = elevAt(pp.x, pp.y);
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.font = pp.big ? '900 23px "Trebuchet MS", sans-serif' : '800 16px "Trebuchet MS", sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 4;
       ctx.strokeStyle = '#0f172a';
-      ctx.strokeText(pp.text, pp.x, pp.y);
+      ctx.strokeText(pp.text, pp.x, pp.y - ez);
       ctx.fillStyle = pp.color;
-      ctx.fillText(pp.text, pp.x, pp.y);
+      ctx.fillText(pp.text, pp.x, pp.y - ez);
       ctx.restore();
     }
 
@@ -1584,9 +1600,10 @@ export class CombatEngine {
     for (const s of this.slashes) {
       const p = 1 - s.life / s.maxLife;
       const alpha = Math.max(0, s.life / s.maxLife);
+      const ez = getGroundElev(this.mapData, s.x, s.y);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.translate(s.x, s.y);
+      ctx.translate(s.x, s.y - ez);
 
       if (s.kind === 'ring') {
         ctx.strokeStyle = s.color;
@@ -1671,8 +1688,9 @@ export class CombatEngine {
 
   renderProjectiles(ctx) {
     for (const pr of this.projectiles) {
+      const ez = getGroundElev(this.mapData, pr.x, pr.y);
       ctx.save();
-      ctx.translate(pr.x, pr.y);
+      ctx.translate(pr.x, pr.y - ez);
       const ang = Math.atan2(pr.vy, pr.vx);
       ctx.rotate(ang);
       if (pr.kind === 'pound_ho') {
@@ -1757,7 +1775,15 @@ export class CombatEngine {
         const cell = grid[r][c];
         if (!cell || !cell.tile) continue;
         const pos = isoToWorld(c, r);
-        mc.fillStyle = cell.solid ? 'rgba(251, 191, 36, 0.45)' : 'rgba(148, 163, 184, 0.35)';
+        if (cell.solid) {
+          mc.fillStyle = 'rgba(251, 191, 36, 0.55)';
+        } else if (cell.stairType) {
+          mc.fillStyle = 'rgba(250, 204, 21, 0.45)';
+        } else if (cell.elev >= 1) {
+          mc.fillStyle = 'rgba(226, 232, 240, 0.52)';
+        } else {
+          mc.fillStyle = 'rgba(148, 163, 184, 0.34)';
+        }
         mc.fillRect(pos.x * sx - 1.8, pos.y * sy - 1.2, 3.6, 2.4);
       }
     }

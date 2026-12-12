@@ -1,8 +1,9 @@
 // True 2.5D Isometric Tilemap Engine & 3 Handcrafted One Piece Arenas
-// Exact 2:1 Projection: Seamless 30-variant HD Floors + 44 Modular Wall Pieces + Props
+// Exact 2:1 Projection: Dedicated 2-Tier Marineford Kit + Sabaody + Wano
 
 export const TILE_W = 148;
-export const TILE_H = 74; // Exact 2:1 isometric diamond ratio matching floors & modular walls!
+export const TILE_H = 74; // Exact 2:1 isometric diamond ratio matching floors, walls & stairs!
+export const ELEV_H = 54; // Exact vertical rise of one modular Marineford staircase flight!
 export const GRID_SIZE = 20;
 export const WORLD_W = 3360;
 export const WORLD_H = 1920;
@@ -25,12 +26,54 @@ export function worldToIso(x, y) {
   };
 }
 
+// Returns smooth visual vertical elevation (in world pixels) for entities standing on 2-tier floors/stairs/dais
+export function getGroundElev(mapData, x, y) {
+  if (!mapData || !mapData.hasElevation) return 0;
+  const { c, r } = worldToIso(x, y);
+  const ci = Math.round(c);
+  const ri = Math.round(r);
+  let elevPx = 0;
+  if (ri >= 0 && ri < GRID_SIZE && ci >= 0 && ci < GRID_SIZE) {
+    const cell = mapData.grid[ri][ci];
+    if (cell) {
+      if (cell.stairType === 'ne' || cell.stairType === 'ne_open') {
+        const t = Math.max(0, Math.min(1, (ri + 0.5) - r));
+        elevPx = t * ELEV_H;
+      } else if (cell.stairType === 'nw' || cell.stairType === 'nw_open') {
+        const t = Math.max(0, Math.min(1, (ci + 0.5) - c));
+        elevPx = t * ELEV_H;
+      } else if (cell.stairType === 'corner') {
+        const tNe = Math.max(0, Math.min(1, (ri + 0.5) - r));
+        const tNw = Math.max(0, Math.min(1, (ci + 0.5) - c));
+        elevPx = Math.max(tNe, tNw) * ELEV_H;
+      } else if (cell.elev) {
+        elevPx = cell.elev * ELEV_H;
+      }
+    }
+  }
+  // Smooth raised podium elevation for the central stepped landing platform
+  if (mapData.dais) {
+    const dc = Math.abs(c - mapData.dais.c);
+    const dr = Math.abs(r - mapData.dais.r);
+    const dist = Math.max(dc, dr);
+    if (dist < 1.05) {
+      const t = dist <= 0.55 ? 1 : Math.max(0, (1.05 - dist) / 0.5);
+      elevPx = Math.max(elevPx, t * 18);
+    }
+  }
+  return elevPx;
+}
+
 function tileHash(c, r) {
   return Math.abs((c * 73856093) ^ (r * 19349663)) % 100;
 }
 
 export const ENV_SPRITE_LIST = [
-  // 30 Seamless Exact 2:1 HD Floor Tiles
+  // Dedicated Marineford 2:1 Modular Kit (Floors, Plain/Lantern Walls, Bidirectional Stairs)
+  'mf_floor',
+  'mf_wall_nw', 'mf_wall_ne', 'mf_wall_nw_lamp', 'mf_wall_ne_lamp',
+  'mf_stair_nw', 'mf_stair_ne', 'mf_stair_corner', 'mf_stair_open', 'mf_stair_walled', 'mf_stair_landing',
+  // 30 Seamless Exact 2:1 HD Floor Tiles (Sabaody & Wano)
   'f_grass_1', 'f_grass_flowers', 'f_grass_path', 'f_dirt_grass', 'f_moss_earth',
   'f_sand_ripples', 'f_sand_shore', 'f_sand_grass', 'f_sand_planks', 'f_sand_dunes',
   'f_wood_light', 'f_wood_dark', 'f_wood_pier', 'f_wood_rings', 'f_wood_herringbone',
@@ -38,12 +81,12 @@ export const ENV_SPRITE_LIST = [
   'f_cobble_town', 'f_cobble_mosaic', 'f_brick_red', 'f_cobble_moss', 'f_stone_blocks',
   'f_ruins_carved', 'f_ruins_moss', 'f_rock_dark', 'f_rock_cracked', 'f_rock_cliff',
   'tile_water_pier',
-  // 44 Exact 2:1 Modular Interconnectable Wall Pieces (4 Themes)
+  // 44 Exact 2:1 Modular Interconnectable Wall Pieces (Sabaody & Wano)
   'mw_sw', 'mw_se', 'mw_corner_out', 'mw_corner_in', 'mw_t_junc', 'mw_x_junc', 'mw_post', 'mw_gate', 'mw_window', 'mw_low', 'mw_pillar',
   'tw_sw', 'tw_se', 'tw_corner_out', 'tw_corner_in', 'tw_t_junc', 'tw_x_junc', 'tw_post', 'tw_door', 'tw_window', 'tw_rail', 'tw_pillar',
   'cw_sw', 'cw_se', 'cw_corner_out', 'cw_corner_in', 'cw_t_junc', 'cw_x_junc', 'cw_post', 'cw_arch', 'cw_window', 'cw_low', 'cw_pillar',
   'rw_sw', 'rw_se', 'rw_corner_out', 'rw_corner_in', 'rw_t_junc', 'rw_x_junc', 'rw_post', 'rw_arch', 'rw_window', 'rw_low', 'rw_pillar',
-  // Props & Decorations
+  // Props & Decorations (Sabaody & Wano)
   'chest_wood', 'chest_gold_open', 'chest_iron', 'chest_pirate',
   'barrel_single', 'barrel_stack', 'barrel_keg', 'barrel_tnt',
   'crate_single', 'crate_stack', 'crate_oranges', 'crate_fish',
@@ -57,7 +100,7 @@ export const ENV_SPRITE_LIST = [
 
 function createEmptyGrid() {
   return Array.from({ length: GRID_SIZE }, () =>
-    Array.from({ length: GRID_SIZE }, () => ({ tile: null, solid: true }))
+    Array.from({ length: GRID_SIZE }, () => ({ tile: null, solid: true, elev: 0 }))
   );
 }
 
@@ -66,7 +109,7 @@ function fillRectFn(grid, c0, r0, c1, r1, tileFn, solid = false) {
     for (let c = c0; c <= c1; c++) {
       if (r >= 0 && r < GRID_SIZE && c >= 0 && c < GRID_SIZE) {
         const tile = typeof tileFn === 'function' ? tileFn(c, r) : tileFn;
-        grid[r][c] = { tile, solid };
+        grid[r][c] = { tile, solid, elev: 0 };
       }
     }
   }
@@ -98,137 +141,94 @@ function addProp(list, grid, c, r, sprite, opts = {}) {
 }
 
 // =========================================================================
-// MAP 1: FORT DE MARINEFORD (Theme 1 Marine Fortress + Theme 2 Timber Piers)
+// MAP 1: FORT DE MARINEFORD (100% Dedicated 2-Tier Marineford Kit ONLY)
+// Uses ONLY: mf_floor, mf_wall_{nw,ne}[_lamp], mf_stair_{nw,ne,corner,open,landing}
 // =========================================================================
 function buildMarineford() {
   const grid = createEmptyGrid();
   const structures = [];
   const destructibles = [];
+  const backWalls = [];
 
-  // Main Fortress Courtyard
-  fillRectFn(grid, 2, 2, 15, 15, (c, r) => {
-    const h = tileHash(c, r);
-    if (c === 2 || r === 2 || c === 15 || r === 15) return 'f_marine_courtyard';
-    return h < 36 ? 'f_marine_courtyard' : 'f_marine_flagstone';
-  }, false);
-
-  // Ceremonial White Marble Cross-Avenues with Royal Navy Mosaic Borders
-  fillRectFn(grid, 7, 3, 10, 14, (c, r) => {
-    if (c === 7 || c === 10) return (r % 2 === 0) ? 'f_marine_mosaic' : 'f_marine_marble';
-    return 'f_marine_marble';
-  }, false);
-  fillRectFn(grid, 3, 7, 14, 10, (c, r) => {
-    if (r === 7 || r === 10) return (c % 2 === 0) ? 'f_marine_mosaic' : 'f_marine_marble';
-    return 'f_marine_marble';
-  }, false);
-
-  // Grand Marine Plaza Centerpiece (4 Carved Anchors!)
-  fillRectFn(grid, 6, 6, 11, 11, (c, r) => {
-    const border = c === 6 || c === 11 || r === 6 || r === 11;
-    if (border) return 'f_marine_mosaic';
-    if ((c === 8 || c === 9) && (r === 8 || r === 9)) return 'f_marine_anchor';
-    return 'f_marine_marble';
-  }, false);
-
-  // Naval Wooden Harbor Piers
-  fillRectFn(grid, 7, 16, 10, 17, (c, r) => (c === 7 || c === 10) ? 'f_wood_rings' : 'f_wood_dark', false);
-  fillRectFn(grid, 7, 18, 10, 18, 'f_wood_pier', false);
-  fillRectFn(grid, 16, 7, 17, 10, (c, r) => (r === 7 || r === 10) ? 'f_wood_rings' : 'f_wood_dark', false);
-  fillRectFn(grid, 18, 7, 18, 10, 'f_wood_pier', false);
-
-  grid[16][6] = { tile: 'tile_water_pier', solid: true };
-  grid[16][11] = { tile: 'tile_water_pier', solid: true };
-  grid[6][16] = { tile: 'tile_water_pier', solid: true };
-  grid[11][16] = { tile: 'tile_water_pier', solid: true };
-
-  // --- THEME 1: EXACT 2:1 ALIGNED MARINE BASE FORTRESS WALLS (ZERO STAIR-STEPPING) ---
-  addProp(structures, grid, 2, 2, 'mw_corner_in', { blockTile: true, scale: 1.0, oyDraw: 35 });
-
-  // North-East Fortress Wall (r = 2, c = 3..14)
-  for (let c = 3; c <= 14; c++) {
-    if (c === 8) {
-      addProp(structures, grid, c, 2, 'mw_gate', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 35 });
-    } else if (c === 5 || c === 12) {
-      addProp(structures, grid, c, 2, 'mw_window', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 35 });
-    } else {
-      addProp(structures, grid, c, 2, 'mw_se', { blockTile: true, scale: 1.0, oyDraw: 35 });
+  // 14x14 Grand 2-Tier L-Shaped Fortress (c = 2..15, r = 2..15)
+  // - Upper L-Terrace (elev = 1): r <= 6 OR c <= 6
+  // - Grand Transition Band (r = 7, c >= 7) & (c = 7, r >= 7):
+  //     * (7, 7)             : Concave corner staircase (mf_stair_corner)
+  //     * (8, 7), (9, 7)     : Seamless open stairs climbing NE (mf_stair_open)
+  //     * (7, 8), (7, 9)     : Seamless open stairs climbing NW (mf_stair_open flipped)
+  //     * (12, 7), (13, 7)   : Twin walled staircases climbing NE (mf_stair_ne)
+  //     * (7, 12), (7, 13)   : Twin walled staircases climbing NW (mf_stair_nw)
+  //     * Remaining (r=7/c=7): Retaining castle walls (mf_wall_ne/nw + lantern alternation), solid!
+  // - Lower Sunken Battle Courtyard (elev = 0): c = 8..15, r = 8..15 + central raised stepped podium (mf_stair_landing)
+  for (let r = 2; r <= 15; r++) {
+    for (let c = 2; c <= 15; c++) {
+      if (r <= 6 || c <= 6) {
+        grid[r][c] = { tile: 'mf_floor', solid: false, elev: 1 };
+      } else if (r === 7 && c === 7) {
+        grid[r][c] = { tile: 'mf_floor', solid: false, elev: 0.5, stairType: 'corner' };
+      } else if (r === 7 && (c === 8 || c === 9)) {
+        grid[r][c] = { tile: 'mf_floor', solid: false, elev: 0.5, stairType: 'ne_open' };
+      } else if (c === 7 && (r === 8 || r === 9)) {
+        grid[r][c] = { tile: 'mf_floor', solid: false, elev: 0.5, stairType: 'nw_open' };
+      } else if (r === 7 && (c === 12 || c === 13)) {
+        grid[r][c] = { tile: 'mf_floor', solid: false, elev: 0.5, stairType: 'ne' };
+      } else if (c === 7 && (r === 12 || r === 13)) {
+        grid[r][c] = { tile: 'mf_floor', solid: false, elev: 0.5, stairType: 'nw' };
+      } else if (r === 7) {
+        // Retaining wall along the NE edge of (c, 7) supporting upper terrace (c, 6)
+        grid[r][c] = { tile: 'mf_floor', solid: true, elev: 0, retWall: 'ne' };
+        const sp = (c % 2 === 0) ? 'mf_wall_ne_lamp' : 'mf_wall_ne';
+        addProp(structures, grid, c, r, sp, {
+          blockTile: true,
+          ox: TILE_W * 0.25,
+          oy: -TILE_H * 0.25,
+          oyDraw: 22,
+          zBias: 18, // Sorts cleanly in front of upper terrace (r=6) and behind lower courtyard (r=8)!
+        });
+      } else if (c === 7) {
+        // Retaining wall along the NW edge of (7, r) supporting upper terrace (6, r)
+        grid[r][c] = { tile: 'mf_floor', solid: true, elev: 0, retWall: 'nw' };
+        const sp = (r % 2 === 0) ? 'mf_wall_nw_lamp' : 'mf_wall_nw';
+        addProp(structures, grid, c, r, sp, {
+          blockTile: true,
+          ox: -TILE_W * 0.25,
+          oy: -TILE_H * 0.25,
+          oyDraw: 22,
+          zBias: 18, // Sorts cleanly in front of upper terrace (c=6) and behind lower courtyard (c=8)!
+        });
+      } else {
+        grid[r][c] = { tile: 'mf_floor', solid: false, elev: 0 };
+      }
     }
   }
-  addProp(structures, grid, 15, 2, 'mw_post', { blockTile: true, scale: 1.0, oyDraw: 26 });
 
-  // North-West Fortress Wall (c = 2, r = 3..14)
-  for (let r = 3; r <= 14; r++) {
-    if (r === 8) {
-      addProp(structures, grid, 2, r, 'mw_gate', { blockTile: true, scale: 1.0, oyDraw: 35 });
-    } else if (r === 5 || r === 12) {
-      addProp(structures, grid, 2, r, 'mw_window', { blockTile: true, scale: 1.0, oyDraw: 35 });
-    } else {
-      addProp(structures, grid, 2, r, 'mw_sw', { blockTile: true, scale: 1.0, oyDraw: 35 });
-    }
+  // Continuous Outer North-East & North-West Fortress Walls (all at elev = 1, zero stair-stepping!)
+  for (let c = 2; c <= 15; c++) {
+    backWalls.push({
+      c, r: 2, elev: 1,
+      ox: TILE_W * 0.25, oy: -TILE_H * 0.25,
+      sprite: (c % 2 === 1) ? 'mf_wall_ne_lamp' : 'mf_wall_ne',
+      oyDraw: 21,
+    });
   }
-  addProp(structures, grid, 2, 15, 'mw_post', { blockTile: true, scale: 1.0, oyDraw: 26 });
-  addProp(structures, grid, 15, 15, 'mw_corner_out', { blockTile: true, scale: 1.0, oyDraw: 33 });
-
-  // Low Marine Battlement Barriers along South (r=15) & East (c=15) harbor fronts (open at piers!)
-  for (let c = 3; c <= 5; c++) addProp(structures, grid, c, 15, 'mw_low', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 26 });
-  addProp(structures, grid, 6, 15, 'mw_post', { blockTile: true, scale: 0.98, oyDraw: 26 });
-  addProp(structures, grid, 11, 15, 'mw_post', { blockTile: true, flipX: true, scale: 0.98, oyDraw: 26 });
-  for (let c = 12; c <= 14; c++) addProp(structures, grid, c, 15, 'mw_low', { blockTile: true, flipX: true, scale: 1.0, oyDraw: 26 });
-
-  for (let r = 3; r <= 5; r++) addProp(structures, grid, 15, r, 'mw_low', { blockTile: true, scale: 1.0, oyDraw: 26 });
-  addProp(structures, grid, 15, 6, 'mw_post', { blockTile: true, scale: 0.98, oyDraw: 26 });
-  addProp(structures, grid, 15, 11, 'mw_post', { blockTile: true, scale: 0.98, oyDraw: 26 });
-  for (let r = 12; r <= 14; r++) addProp(structures, grid, 15, r, 'mw_low', { blockTile: true, scale: 1.0, oyDraw: 26 });
-
-  // Modular Marine Columns framing the central Anchor Plaza!
-  addProp(structures, grid, 6, 6, 'mw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 20 });
-  addProp(structures, grid, 11, 6, 'mw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 20 });
-  addProp(structures, grid, 6, 11, 'mw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 20 });
-  addProp(structures, grid, 11, 11, 'mw_pillar', { scale: 1.0, solid: true, radius: 24, oyDraw: 20 });
-
-  // Marine Banners, Cannons, Sandbags & Harbor Mooring Posts
-  addProp(structures, grid, 3, 7, 'flag_marine', { scale: 0.95, solid: true, radius: 22, oyDraw: 14 });
-  addProp(structures, grid, 3, 9, 'flag_marine', { scale: 0.95, solid: true, radius: 22, oyDraw: 14 });
-  addProp(structures, grid, 7, 3, 'flag_marine', { scale: 0.95, solid: true, radius: 22, oyDraw: 14 });
-  addProp(structures, grid, 10, 3, 'flag_marine', { scale: 0.95, solid: true, radius: 22, oyDraw: 14 });
-
-  addProp(structures, grid, 5, 13, 'cannon', { scale: 1.05, solid: true, radius: 36, oyDraw: 16 });
-  addProp(structures, grid, 4, 13, 'cannonballs_rack', { scale: 0.9, solid: true, radius: 28, oyDraw: 14 });
-  addProp(structures, grid, 13, 5, 'cannon', { scale: 1.05, solid: true, radius: 36, oyDraw: 16 });
-  addProp(structures, grid, 13, 4, 'cannonballs_rack', { scale: 0.9, solid: true, radius: 28, oyDraw: 14 });
-  addProp(structures, grid, 13, 13, 'cannon', { scale: 1.05, solid: true, radius: 36, oyDraw: 16 });
-
-  addProp(structures, grid, 5, 6, 'sandbags', { scale: 1.05, solid: true, radius: 34, oyDraw: 16 });
-  addProp(structures, grid, 12, 11, 'sandbags', { scale: 1.05, solid: true, radius: 34, oyDraw: 16 });
-  addProp(structures, grid, 4, 4, 'weapon_rack', { scale: 0.95, solid: true, radius: 30, oyDraw: 14 });
-  addProp(structures, grid, 5, 4, 'sword_barrel', { scale: 0.92, solid: true, radius: 24, oyDraw: 14 });
-  addProp(structures, grid, 8, 4, 'wanted_board', { scale: 1.0, solid: true, radius: 32, oyDraw: 14 });
-  addProp(structures, grid, 14, 12, 'crate_stack', { scale: 0.98, solid: true, radius: 34, oyDraw: 16 });
-  addProp(structures, grid, 4, 11, 'chest_iron', { scale: 0.9, solid: true, radius: 28, oyDraw: 14 });
-
-  // Theme 2 Timber Mooring Posts & Harbor Gear on the Wooden Piers!
-  addProp(structures, grid, 7, 17, 'tw_post', { scale: 0.94, solid: true, radius: 24, oyDraw: 20 });
-  addProp(structures, grid, 10, 17, 'lifebuoy', { scale: 0.8, solid: false, oyDraw: 12 });
-  addProp(structures, grid, 17, 7, 'tw_post', { scale: 0.94, solid: true, radius: 24, oyDraw: 20 });
-  addProp(structures, grid, 17, 10, 'anchor_1', { scale: 0.9, solid: true, radius: 26, oyDraw: 14 });
-
-  const destList = [
-    [5, 8, 'barrel_tnt', true], [12, 8, 'barrel_tnt', true], [8, 12, 'barrel_tnt', true],
-    [8, 5, 'barrel_single', false], [10, 5, 'crate_single', false], [5, 10, 'crate_single', false],
-    [12, 10, 'barrel_single', false], [9, 16, 'crate_meat', false], [16, 9, 'barrel_single', false], [4, 6, 'crate_single', false],
-  ];
-  for (const [c, r, sp, exp] of destList) {
-    addProp(destructibles, grid, c, r, sp, {
-      scale: exp ? 0.95 : 0.92, solid: true, radius: 24, oyDraw: 14, destructible: true, explosive: exp,
+  for (let r = 2; r <= 15; r++) {
+    backWalls.push({
+      c: 2, r, elev: 1,
+      ox: -TILE_W * 0.25, oy: -TILE_H * 0.25,
+      sprite: (r % 2 === 1) ? 'mf_wall_nw_lamp' : 'mf_wall_nw',
+      oyDraw: 21,
     });
   }
 
   return {
     oceanColors: ['#0d3b66', '#155b8a', '#0a2947'],
+    hasElevation: true,
     grid,
     structures,
     destructibles,
-    spawn: isoToWorld(8.5, 8.5),
+    backWalls,
+    dais: { c: 11.5, r: 11.5, sprite: 'mf_stair_landing' },
+    spawn: isoToWorld(10, 10),
   };
 }
 
@@ -528,7 +528,22 @@ export function renderGroundToCanvas(mapData, envImages) {
     }
   }
 
-  const { grid } = mapData;
+  const { grid, backWalls, dais } = mapData;
+  const mfFloorImg = envImages.mf_floor;
+  const mfRatio = mfFloorImg ? (TILE_W + 2) / mfFloorImg.width : 0.4762;
+
+  const drawStair = (sp, wx, wy, targetW, oyDraw, flipX = false) => {
+    const im = envImages[sp];
+    if (!im) return;
+    const dw = targetW;
+    const dh = dw * (im.height / im.width);
+    ctx.save();
+    ctx.translate(wx, wy);
+    if (flipX) ctx.scale(-1, 1);
+    ctx.drawImage(im, -dw / 2, -dh + oyDraw, dw, dh);
+    ctx.restore();
+  };
+
   for (let sum = 0; sum <= (GRID_SIZE - 1) * 2; sum++) {
     for (let r = 0; r < GRID_SIZE; r++) {
       const c = sum - r;
@@ -538,10 +553,51 @@ export function renderGroundToCanvas(mapData, envImages) {
       const img = envImages[cell.tile];
       if (!img) continue;
       const pos = isoToWorld(c, r);
-      const dw = TILE_W + 3;
+      const isStair = !!cell.stairType;
+      const floorElev = isStair ? 0 : (cell.elev || 0);
+      const wy = pos.y - floorElev * ELEV_H;
+      const dw = cell.tile === 'mf_floor' ? (TILE_W + 2) : (TILE_W + 3);
       const dh = dw * (img.height / img.width);
-      ctx.drawImage(img, pos.x - dw / 2, pos.y - TILE_H / 2 - 2, dw, dh);
+      ctx.drawImage(img, pos.x - dw / 2, wy - TILE_H / 2 - 1, dw, dh);
+
+      if (isStair) {
+        if (cell.stairType === 'corner') {
+          drawStair('mf_stair_corner', pos.x, pos.y, 158, 39, false);
+        } else if (cell.stairType === 'ne_open') {
+          drawStair('mf_stair_open', pos.x, pos.y, 148, 38, false);
+        } else if (cell.stairType === 'nw_open') {
+          drawStair('mf_stair_open', pos.x, pos.y, 148, 38, true);
+        } else if (cell.stairType === 'ne') {
+          drawStair('mf_stair_ne', pos.x, pos.y, 150, 44, false);
+        } else if (cell.stairType === 'nw') {
+          drawStair('mf_stair_nw', pos.x, pos.y, 150, 44, false);
+        }
+      }
     }
+  }
+
+  // Draw continuous outer back perimeter walls (Marineford elev=1 fortress rim) in painter's order
+  if (backWalls && backWalls.length) {
+    const sorted = [...backWalls].sort((a, b) => (a.c + a.r) - (b.c + b.r));
+    for (const w of sorted) {
+      const im = envImages[w.sprite];
+      if (!im) continue;
+      const pos = isoToWorld(w.c, w.r);
+      const wx = pos.x + (w.ox || 0);
+      const wy = pos.y + (w.oy || 0) - (w.elev || 0) * ELEV_H;
+      const dw = im.width * mfRatio;
+      const dh = im.height * mfRatio;
+      ctx.drawImage(im, wx - dw / 2, wy - dh + (w.oyDraw || 21), dw, dh);
+    }
+  }
+
+  // Draw central raised stepped transition landing platform (dais)
+  if (dais && envImages[dais.sprite]) {
+    const im = envImages[dais.sprite];
+    const pos = isoToWorld(dais.c, dais.r);
+    const dw = TILE_W * 1.45;
+    const dh = dw * (im.height / im.width);
+    ctx.drawImage(im, pos.x - dw / 2, pos.y - dh + 53, dw, dh);
   }
 
   return off;

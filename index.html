@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>One Piece: Grand Line Roguelike</title>
+  <link rel="icon" type="image/png" href="assets/icons/rel_strawhat.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app-shell">
+    <div id="phone-frame">
+      <!-- ==================== GLOBAL TOP BAR (HUB / CREW / BAG / SHOP) ==================== -->
+      <header id="hub-topbar" class="topbar">
+        <div class="profile-pill" id="profile-pill">
+          <div class="avatar-ring">
+            <img src="assets/portraits/luffy_avatar.png" alt="Luffy" />
+          </div>
+          <div class="profile-meta">
+            <div class="profile-lv">NIV. <span id="top-level">42</span> · CHAPEAU DE PAILLE</div>
+            <div class="profile-power">PUISSANCE : <span id="top-power">84 200</span> ⚔️</div>
+          </div>
+        </div>
+        <div class="currency-strip">
+          <div class="curr-pill" title="Endurance (Viande)">
+            <img src="assets/icons/meat_small.png" alt="Viande" />
+            <span id="top-stamina">145/160</span>
+          </div>
+          <div class="curr-pill" title="Gemmes Arc-en-ciel">
+            <img src="assets/icons/gem_1.png" alt="Gemmes" />
+            <span id="top-gems">14 280</span>
+          </div>
+          <div class="curr-pill" title="Berrys">
+            <img src="assets/icons/berry_coin.png" alt="Berrys" />
+            <span id="top-berrys">420 500</span>
+          </div>
+          <button id="btn-sound" class="icon-mini-btn" title="Son ON/OFF">🔊</button>
+        </div>
+      </header>
+
+      <!-- ==================== STATE 1: HUB / THOUSAND SUNNY ==================== -->
+      <section id="screen-hub" class="screen active">
+        <div class="sunny-stage">
+          <div class="sunny-banner-title">MENU PRINCIPAL · THOUSAND SUNNY</div>
+          <div class="sunny-viewport" id="sunny-viewport">
+            <img src="assets/ui/sunny_deck.png" class="sunny-art" alt="Thousand Sunny" />
+            <div class="sunny-waves-fx"></div>
+            <!-- Interactive deck hotspots aligned cleanly over the ship deck features -->
+            <button class="deck-hotspot" style="left: 35%; top: 29%;" data-spot="kitchen" title="Cuisine de Sanji">
+              <span class="spot-dot"></span>
+            </button>
+            <button class="deck-hotspot" style="left: 68%; top: 15%;" data-spot="workshop" title="Atelier d'Usopp">
+              <span class="spot-dot"></span>
+            </button>
+            <button class="deck-hotspot" style="left: 88%; top: 41%;" data-spot="training" title="Banc d'Entraînement">
+              <span class="spot-dot"></span>
+            </button>
+            <!-- Tap crew members for speech bubbles -->
+            <button class="crew-tap-zone" style="left: 16%; top: 44%;" data-crew-talk="luffy" aria-label="Luffy"></button>
+            <button class="crew-tap-zone" style="left: 41%; top: 53%;" data-crew-talk="zoro" aria-label="Zoro"></button>
+            <button class="crew-tap-zone" style="left: 74%; top: 61%;" data-crew-talk="chopper" aria-label="Chopper"></button>
+            <div id="sunny-speech" class="speech-bubble hidden"></div>
+          </div>
+        </div>
+
+        <div class="hub-crew-panel">
+          <div class="panel-head">
+            <span class="panel-title">ÉQUIPAGE ACTIF</span>
+            <button class="btn-blue-sm" id="btn-edit-crew">MODIFIER L'ÉQUIPE</button>
+          </div>
+          <div class="active-crew-grid" id="hub-active-crew"></div>
+
+          <button class="btn-adventure" id="btn-launch-adventure">
+            <div class="adv-main">LANCER L'AVENTURE ⚓</div>
+            <div class="adv-sub" id="hub-stage-sub">CHAPITRE 5 : MARINEFORD · COÛT : 10 🍖</div>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== STATE 2: GACHA / RECRUTEMENT ==================== -->
+      <section id="screen-gacha" class="screen">
+        <div class="gacha-header">
+          <button class="btn-back-circle" data-nav="hub">←</button>
+          <div class="scroll-title">RECRUTEMENT DE PIRATES</div>
+          <div class="gacha-curr">
+            <span><img src="assets/icons/gem_1.png" alt="" /> <b id="gacha-gems">14 280</b></span>
+            <span><img src="assets/icons/berry_coin.png" alt="" /> <b id="gacha-berrys">420 500</b></span>
+          </div>
+        </div>
+
+        <div class="banner-tabs" id="gacha-banner-tabs"></div>
+
+        <div class="gacha-showcase" id="gacha-showcase">
+          <div class="haki-sparks"></div>
+          <div class="wanted-frame">
+            <div class="wanted-tag">NOUVEAU · TAUX BOOSTÉ !</div>
+            <img id="gacha-featured-img" src="assets/portraits/zoro_wano_poster.png" alt="Featured Pirate" />
+            <div class="wanted-info">
+              <div class="wanted-rarity" id="gacha-featured-rarity">SSR ★★★★★</div>
+              <div class="wanted-name" id="gacha-featured-name">RORONOA ZORO (WANO)</div>
+              <div class="wanted-meta" id="gacha-featured-meta">CLASSE : TRANCHANT / ATTACK · VENT (HAKI)</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="gacha-footer">
+          <div class="pity-box">
+            <div class="pity-label">COMPTEUR DE GARANTIE : <span id="pity-text">72 / 90</span> (SSR GARANTI)</div>
+            <div class="pity-bar-bg"><div class="pity-bar-fill" id="pity-bar-fill" style="width:80%"></div></div>
+          </div>
+          <div class="gacha-actions">
+            <button class="btn-gacha-silver" id="btn-pull-1">
+              <div class="g-btn-title">RECRUTER x1</div>
+              <div class="g-btn-cost"><img src="assets/icons/gem_1.png" alt="" /> 300</div>
+            </button>
+            <button class="btn-gacha-gold" id="btn-pull-10">
+              <div class="g-btn-title">RECRUTER x10</div>
+              <div class="g-btn-cost"><img src="assets/icons/gem_1.png" alt="" /> 2 700</div>
+              <div class="g-btn-badge">SR / SSR GARANTI !</div>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== STATE 3: CREW MANAGEMENT ("ÉQUIPAGE") ==================== -->
+      <section id="screen-crew" class="screen">
+        <div class="subscreen-header">
+          <h2>ÉQUIPAGE PIRATE</h2>
+          <span class="sub-badge" id="crew-count-badge">5 / 10 Débloqués</span>
+        </div>
+        <div class="crew-layout">
+          <div class="crew-detail-card" id="crew-detail-card"></div>
+          <div class="crew-roster-grid" id="crew-roster-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== BONUS TAB: FORGE / SAC ==================== -->
+      <section id="screen-bag" class="screen">
+        <div class="subscreen-header">
+          <h2>FORGE &amp; SAC AU TRÉSOR</h2>
+          <span class="sub-badge">Inventaire Persistant</span>
+        </div>
+        <div class="scroll-body" id="bag-content"></div>
+      </section>
+
+      <!-- ==================== BONUS TAB: BOUTIQUE ==================== -->
+      <section id="screen-shop" class="screen">
+        <div class="subscreen-header">
+          <h2>BOUTIQUE DE GRAND LINE</h2>
+          <span class="sub-badge">Offres du Jour</span>
+        </div>
+        <div class="scroll-body" id="shop-content"></div>
+      </section>
+
+      <!-- ==================== STATE 4: 2D ISOMETRIC COMBAT ==================== -->
+      <section id="screen-combat" class="screen combat-screen">
+        <canvas id="combat-canvas"></canvas>
+
+        <!-- Combat HUD Overlay -->
+        <div class="combat-hud">
+          <!-- Top Row -->
+          <div class="chud-top">
+            <div class="chud-hero">
+              <div class="chud-avatar-wrap">
+                <img id="chud-avatar" src="assets/portraits/luffy_avatar.png" alt="Hero" />
+              </div>
+              <div class="chud-bars">
+                <div class="chud-lv-row">
+                  <span id="chud-name">LUFFY</span> · NIV. <span id="chud-lv">42</span>
+                </div>
+                <div class="bar-track hp-track">
+                  <div class="bar-fill hp-fill" id="chud-hp-fill" style="width:100%"></div>
+                  <span class="bar-val" id="chud-hp-text">4 820 / 6 500</span>
+                </div>
+                <div class="bar-track shield-track">
+                  <div class="bar-fill shield-fill" id="chud-shield-fill" style="width:20%"></div>
+                </div>
+                <div class="bar-track ult-track">
+                  <div class="bar-fill ult-fill" id="chud-ult-fill" style="width:45%"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="chud-right-top">
+              <button class="btn-pause" id="btn-combat-pause">⏸</button>
+              <div class="minimap-frame">
+                <canvas id="minimap-canvas" width="96" height="64"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Stage Progress Banner & Partner Swap -->
+          <div class="chud-second-row">
+            <button class="partner-swap-btn" id="btn-swap-partner" title="Relais / Soutien (Q)">
+              <img id="partner-avatar" src="assets/portraits/zoro_avatar.png" alt="Partner" />
+              <div class="partner-meta">
+                <span class="partner-tag">RELAIS</span>
+                <span id="partner-cd-text">PRÊT</span>
+              </div>
+            </button>
+
+            <div class="stage-progress-box">
+              <div class="stage-progress-title" id="chud-stage-title">ÉTAPE 14 / 20 · FORT DE MARINEFORD</div>
+              <div class="wave-nodes" id="chud-wave-nodes"></div>
+            </div>
+
+            <div class="run-loot-box">
+              <div><img src="assets/icons/berry_coin.png" alt="" /> <span id="chud-berrys">0</span></div>
+              <div class="enemy-count">☠️ <span id="chud-enemies">8/8</span></div>
+            </div>
+          </div>
+
+          <!-- Active Blessings Mini-Icons -->
+          <div class="active-buffs-row" id="chud-buffs"></div>
+
+          <!-- Boss HP Bar -->
+          <div class="boss-bar-wrap hidden" id="chud-boss-bar">
+            <div class="boss-name" id="chud-boss-name">AMIRAL AKAINU</div>
+            <div class="boss-track"><div class="boss-fill" id="chud-boss-fill" style="width:100%"></div></div>
+          </div>
+
+          <!-- Wave Alert Toast -->
+          <div class="wave-alert hidden" id="chud-wave-alert">ATTENTION : VAGUE ÉLITE !</div>
+
+          <!-- Combo Counter -->
+          <div class="combo-display hidden" id="chud-combo">
+            <div class="combo-num" id="chud-combo-num">0</div>
+            <div class="combo-lbl">COMBO!<span id="chud-combo-rank">SPECTACULAIRE</span></div>
+          </div>
+
+          <!-- Bottom Controls: Virtual Joystick + Action Skills -->
+          <div class="combat-controls">
+            <div class="joystick-zone" id="joystick-zone">
+              <div class="joystick-base" id="joystick-base">
+                <div class="joystick-knob" id="joystick-knob"></div>
+              </div>
+              <div class="ctrl-caption">DÉPLACEMENT</div>
+            </div>
+
+            <div class="action-cluster">
+              <!-- Ultimate (top right) -->
+              <button class="act-btn act-ult" id="btn-act-ult">
+                <img id="ico-ult" src="assets/icons/act_ult.png" alt="Ultime" />
+                <span class="ult-pct" id="txt-ult-pct">45%</span>
+                <span class="act-lbl" id="lbl-ult">GEAR SECOND</span>
+              </button>
+
+              <!-- Skill 1 (mid left) -->
+              <button class="act-btn act-s1" id="btn-act-s1">
+                <img id="ico-s1" src="assets/icons/act_skill1.png" alt="Skill 1" />
+                <span class="cd-mask hidden" id="cd-s1"></span>
+                <span class="act-lbl" id="lbl-s1">JET PISTOL</span>
+              </button>
+
+              <!-- Skill 2 (mid right) -->
+              <button class="act-btn act-s2" id="btn-act-s2">
+                <img id="ico-s2" src="assets/icons/act_skill2.png" alt="Skill 2" />
+                <span class="cd-mask hidden" id="cd-s2"></span>
+                <span class="act-lbl" id="lbl-s2">GEAR THIRD</span>
+              </button>
+
+              <!-- Dash / Esquive (bottom left) -->
+              <button class="act-btn act-dash" id="btn-act-dash">
+                <img src="assets/icons/act_dodge.png" alt="Esquive" />
+                <span class="cd-mask hidden" id="cd-dash"></span>
+                <span class="act-lbl">ESQUIVE</span>
+              </button>
+
+              <!-- Big Basic Attack (bottom right) -->
+              <button class="act-btn act-attack" id="btn-act-attack">
+                <img id="ico-atk" src="assets/icons/act_attack.png" alt="Attaque" />
+                <span class="act-lbl">ATTAQUE</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== STATE 5: BLESSING SELECTION OVERLAY ==================== -->
+      <div id="overlay-blessing" class="modal-overlay blessing-overlay hidden">
+        <div class="blessing-topbar">
+          <div class="bless-hp-info">
+            <div id="bless-stage-lbl">ÉTAPE 8 / 20 · ARCHIPEL DE SABAODY</div>
+            <div class="bless-hp-bar">
+              <div class="bless-hp-fill" id="bless-hp-fill" style="width:70%"></div>
+              <span id="bless-hp-text">LUFFY HP : 3 420 / 6 500</span>
+            </div>
+          </div>
+          <div class="bless-berry-pill">
+            <img src="assets/icons/berry_coin.png" alt="" /> <span id="bless-berrys">4 250</span>
+          </div>
+        </div>
+
+        <div class="blessing-ribbon">CHOIX DE BÉNÉDICTION</div>
+        <div class="blessing-sub">SÉLECTIONNEZ UNE AMÉLIORATION POUR CONTINUER LA RUN</div>
+
+        <div class="blessing-cards" id="blessing-cards"></div>
+
+        <div class="blessing-actions">
+          <button class="btn-reroll" id="btn-reroll-blessing">
+            🎲 RELANCER (100<img src="assets/icons/berry_coin.png" alt="" />)
+          </button>
+          <button class="btn-confirm-gold" id="btn-confirm-blessing">CONFIRMER LE CHOIX</button>
+        </div>
+
+        <div class="blessing-footer" id="blessing-active-list">
+          RELIQUES ACTIVES [0/12] : Aucune
+        </div>
+      </div>
+
+      <!-- ==================== STAGE SELECT MODAL ==================== -->
+      <div id="overlay-stages" class="modal-overlay hidden">
+        <div class="modal-card stage-modal">
+          <div class="modal-head">
+            <h3>CHOISIR UNE ÎLE · GRAND LINE</h3>
+            <button class="modal-close" id="btn-close-stages">✕</button>
+          </div>
+          <div class="stage-list" id="stage-list"></div>
+        </div>
+      </div>
+
+      <!-- ==================== GACHA SUMMON CINEMATIC OVERLAY ==================== -->
+      <div id="overlay-summon" class="modal-overlay summon-overlay hidden">
+        <div id="summon-stage" class="summon-stage"></div>
+      </div>
+
+      <!-- ==================== RELIC PICKER MODAL ==================== -->
+      <div id="overlay-relics" class="modal-overlay hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h3>ÉQUIPER UNE RELIQUE</h3>
+            <button class="modal-close" id="btn-close-relics">✕</button>
+          </div>
+          <div class="relic-picker-list" id="relic-picker-list"></div>
+        </div>
+      </div>
+
+      <!-- ==================== PAUSE / RUN SUMMARY MODAL ==================== -->
+      <div id="overlay-summary" class="modal-overlay hidden">
+        <div class="modal-card summary-card" id="summary-content"></div>
+      </div>
+
+      <!-- ==================== TOAST NOTIFICATION ==================== -->
+      <div id="toast" class="toast hidden"></div>
+
+      <!-- ==================== BOTTOM NAVIGATION BAR ==================== -->
+      <nav id="bottom-nav" class="bottom-nav">
+        <button class="nav-item active" data-nav="hub">
+          <img src="assets/icons/nav_home.png" alt="Accueil" />
+          <span>ACCUEIL</span>
+        </button>
+        <button class="nav-item" data-nav="crew">
+          <img src="assets/icons/nav_crew.png" alt="Équipage" />
+          <span>ÉQUIPAGE</span>
+        </button>
+        <button class="nav-item" data-nav="gacha">
+          <img src="assets/icons/nav_gacha.png" alt="Invocation" />
+          <span>INVOCATION</span>
+        </button>
+        <button class="nav-item" data-nav="bag">
+          <img src="assets/icons/nav_bag.png" alt="Forge / Sac" />
+          <span>FORGE/SAC</span>
+        </button>
+        <button class="nav-item" data-nav="shop">
+          <img src="assets/icons/nav_shop.png" alt="Boutique" />
+          <span>BOUTIQUE</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <script type="module" src="js/game.js"></script>
+</body>
+</html>

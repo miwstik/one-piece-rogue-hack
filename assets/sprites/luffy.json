@@ -1,0 +1,72 @@
+{
+  "cellW": 76,
+  "cellH": 72,
+  "animations": {
+    "idle": {
+      "row": 0,
+      "frames": 8,
+      "fps": 9,
+      "loop": true
+    },
+    "run": {
+      "row": 1,
+      "frames": 8,
+      "fps": 12,
+      "loop": true
+    },
+    "attack": {
+      "row": 2,
+      "frames": 8,
+      "fps": 16,
+      "loop": false
+    },
+    "gatling": {
+      "row": 3,
+      "frames": 10,
+      "fps": 18,
+      "loop": false
+    },
+    "bazooka": {
+      "row": 4,
+      "frames": 10,
+      "fps": 15,
+      "loop": false
+    },
+    "hit": {
+      "row": 5,
+      "frames": 8,
+      "fps": 12,
+      "loop": false
+    },
+    "g2_transform": {
+      "row": 6,
+      "frames": 10,
+      "fps": 12,
+      "loop": false
+    },
+    "g2_run": {
+      "row": 7,
+      "frames": 8,
+      "fps": 14,
+      "loop": true
+    },
+    "g2_pistol": {
+      "row": 8,
+      "frames": 10,
+      "fps": 18,
+      "loop": false
+    },
+    "g2_gatling": {
+      "row": 9,
+      "frames": 10,
+      "fps": 20,
+      "loop": false
+    },
+    "victory": {
+      "row": 10,
+      "frames": 8,
+      "fps": 10,
+      "loop": true
+    }
+  }
+}

@@ -1,0 +1,182 @@
+{
+  "cellW": 76,
+  "cellH": 58,
+  "enemies": {
+    "marine_swordsman": {
+      "idle": {
+        "row": 0,
+        "start": 0,
+        "frames": 8,
+        "fps": 8,
+        "loop": true
+      },
+      "move": {
+        "row": 1,
+        "start": 0,
+        "frames": 8,
+        "fps": 11,
+        "loop": true
+      },
+      "windup": {
+        "row": 2,
+        "start": 0,
+        "frames": 3,
+        "fps": 9,
+        "loop": false
+      },
+      "attack": {
+        "row": 2,
+        "start": 2,
+        "frames": 6,
+        "fps": 15,
+        "loop": false
+      },
+      "hit": {
+        "row": 3,
+        "start": 0,
+        "frames": 4,
+        "fps": 12,
+        "loop": false
+      },
+      "defeat": {
+        "row": 3,
+        "start": 3,
+        "frames": 5,
+        "fps": 12,
+        "loop": false
+      }
+    },
+    "marine_rifleman": {
+      "idle": {
+        "row": 4,
+        "start": 0,
+        "frames": 4,
+        "fps": 7,
+        "loop": true
+      },
+      "move": {
+        "row": 4,
+        "start": 4,
+        "frames": 4,
+        "fps": 10,
+        "loop": true
+      },
+      "windup": {
+        "row": 5,
+        "start": 0,
+        "frames": 4,
+        "fps": 8,
+        "loop": false
+      },
+      "attack": {
+        "row": 5,
+        "start": 4,
+        "frames": 4,
+        "fps": 12,
+        "loop": false
+      },
+      "hit": {
+        "row": 6,
+        "start": 0,
+        "frames": 4,
+        "fps": 12,
+        "loop": false
+      },
+      "defeat": {
+        "row": 6,
+        "start": 3,
+        "frames": 5,
+        "fps": 12,
+        "loop": false
+      }
+    },
+    "pirate_swordsman": {
+      "idle": {
+        "row": 7,
+        "start": 0,
+        "frames": 4,
+        "fps": 7,
+        "loop": true
+      },
+      "move": {
+        "row": 7,
+        "start": 4,
+        "frames": 4,
+        "fps": 10,
+        "loop": true
+      },
+      "windup": {
+        "row": 8,
+        "start": 0,
+        "frames": 3,
+        "fps": 9,
+        "loop": false
+      },
+      "attack": {
+        "row": 8,
+        "start": 2,
+        "frames": 6,
+        "fps": 15,
+        "loop": false
+      },
+      "hit": {
+        "row": 9,
+        "start": 0,
+        "frames": 4,
+        "fps": 12,
+        "loop": false
+      },
+      "defeat": {
+        "row": 9,
+        "start": 3,
+        "frames": 5,
+        "fps": 12,
+        "loop": false
+      }
+    },
+    "pirate_pistol": {
+      "idle": {
+        "row": 10,
+        "start": 0,
+        "frames": 4,
+        "fps": 7,
+        "loop": true
+      },
+      "move": {
+        "row": 10,
+        "start": 4,
+        "frames": 4,
+        "fps": 10,
+        "loop": true
+      },
+      "windup": {
+        "row": 11,
+        "start": 0,
+        "frames": 2,
+        "fps": 8,
+        "loop": false
+      },
+      "attack": {
+        "row": 11,
+        "start": 1,
+        "frames": 3,
+        "fps": 12,
+        "loop": false
+      },
+      "hit": {
+        "row": 11,
+        "start": 4,
+        "frames": 2,
+        "fps": 10,
+        "loop": false
+      },
+      "defeat": {
+        "row": 11,
+        "start": 4,
+        "frames": 4,
+        "fps": 11,
+        "loop": false
+      }
+    }
+  }
+}

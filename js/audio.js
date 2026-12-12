@@ -1,0 +1,273 @@
+// Procedural Web Audio API Sound Effects Synthesizer
+// Zero external audio dependencies — crisp instant anime action SFX!
+
+export class SoundFX {
+  constructor() {
+    this.ctx = null;
+    this.enabled = true;
+  }
+
+  ensure() {
+    if (!this.enabled) return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  noiseBuffer(ctx, duration = 0.2) {
+    const sampleRate = ctx.sampleRate;
+    const len = Math.floor(sampleRate * duration);
+    const buf = ctx.createBuffer(1, len, sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+
+  click() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(640, t);
+    osc.frequency.exponentialRampToValueAtTime(920, t + 0.045);
+    g.gain.setValueAtTime(0.11, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.06);
+  }
+
+  punch(heavy = false) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    // Rubber stretch whoosh + thump
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = heavy ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(heavy ? 180 : 280, t);
+    osc.frequency.exponentialRampToValueAtTime(heavy ? 45 : 70, t + (heavy ? 0.22 : 0.11));
+    g.gain.setValueAtTime(heavy ? 0.28 : 0.18, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.24 : 0.12));
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + (heavy ? 0.25 : 0.13));
+
+    // Impact noise snap
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer(ctx, 0.09);
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.value = heavy ? 420 : 900;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(heavy ? 0.25 : 0.14, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    src.connect(filt).connect(ng).connect(ctx.destination);
+    src.start(t);
+  }
+
+  slash(heavy = false) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer(ctx, heavy ? 0.24 : 0.13);
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'highpass';
+    filt.frequency.setValueAtTime(heavy ? 1400 : 2200, t);
+    filt.frequency.exponentialRampToValueAtTime(520, t + (heavy ? 0.22 : 0.12));
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(heavy ? 0.24 : 0.15, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.23 : 0.12));
+    src.connect(filt).connect(g).connect(ctx.destination);
+    src.start(t);
+
+    // Steel ring
+    const osc = ctx.createOscillator();
+    const og = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(heavy ? 1680 : 2100, t);
+    osc.frequency.exponentialRampToValueAtTime(880, t + 0.12);
+    og.gain.setValueAtTime(0.08, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+    osc.connect(og).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.14);
+  }
+
+  hit(crit = false) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = crit ? 'square' : 'triangle';
+    osc.frequency.setValueAtTime(crit ? 520 : 210, t);
+    osc.frequency.exponentialRampToValueAtTime(crit ? 980 : 65, t + 0.09);
+    g.gain.setValueAtTime(crit ? 0.16 : 0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.10);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.11);
+  }
+
+  dash() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer(ctx, 0.15);
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(1600, t);
+    filt.frequency.exponentialRampToValueAtTime(350, t + 0.14);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.16, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    src.connect(filt).connect(g).connect(ctx.destination);
+    src.start(t);
+  }
+
+  ultimate(type = 'gear2') {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    // Dramatic Haki / Steam surge
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer(ctx, 0.55);
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(type === 'gear2' ? 1200 : 2400, t);
+    filt.frequency.exponentialRampToValueAtTime(300, t + 0.5);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.24, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.52);
+    src.connect(filt).connect(ng).connect(ctx.destination);
+    src.start(t);
+
+    // Rising power chord
+    const freqs = type === 'gear2' ? [196, 293.6, 392, 587] : [220, 330, 440, 659];
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f * 0.75, t + idx * 0.04);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.25, t + 0.35 + idx * 0.04);
+      g.gain.setValueAtTime(0.09, t + idx * 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t + idx * 0.04);
+      osc.stop(t + 0.58);
+    });
+  }
+
+  coin() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    [987, 1318].forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t + i * 0.05);
+      g.gain.setValueAtTime(0.11, t + i * 0.05);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.05 + 0.14);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t + i * 0.05);
+      osc.stop(t + i * 0.05 + 0.15);
+    });
+  }
+
+  heal() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    [523, 659, 784].forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t + i * 0.06);
+      g.gain.setValueAtTime(0.12, t + i * 0.06);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.06 + 0.22);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t + i * 0.06);
+      osc.stop(t + i * 0.06 + 0.23);
+    });
+  }
+
+  summonBurst(isSSR = false) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    // Paper tear noise
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer(ctx, 0.28);
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.value = 1800;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.22, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    src.connect(filt).connect(ng).connect(ctx.destination);
+    src.start(t);
+
+    // Fanfare arpeggio
+    const notes = isSSR ? [523, 659, 784, 1046, 1318, 1568] : [440, 554, 659, 880];
+    notes.forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = isSSR ? 'triangle' : 'sine';
+      const st = t + 0.14 + i * 0.075;
+      osc.frequency.setValueAtTime(f, st);
+      g.gain.setValueAtTime(isSSR ? 0.16 : 0.11, st);
+      g.gain.exponentialRampToValueAtTime(0.001, st + 0.45);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(st);
+      osc.stop(st + 0.48);
+    });
+  }
+
+  levelUp() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    [392, 494, 587, 784].forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      const st = t + i * 0.07;
+      osc.frequency.setValueAtTime(f, st);
+      g.gain.setValueAtTime(0.14, st);
+      g.gain.exponentialRampToValueAtTime(0.001, st + 0.28);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(st);
+      osc.stop(st + 0.3);
+    });
+  }
+
+  warning() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    [0, 0.24].forEach(offset => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, t + offset);
+      osc.frequency.linearRampToValueAtTime(125, t + offset + 0.19);
+      g.gain.setValueAtTime(0.16, t + offset);
+      g.gain.exponentialRampToValueAtTime(0.001, t + offset + 0.20);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t + offset);
+      osc.stop(t + offset + 0.21);
+    });
+  }
+}

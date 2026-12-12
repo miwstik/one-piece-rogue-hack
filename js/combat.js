@@ -1,20 +1,10 @@
 // 2.5D Isometric Action Roguelike Combat Engine
-// Enlarged 2688x1512 battlefields with coherent polygon & obstacle collision physics!
+// Powered by modular tilemap worlds (js/tilemap.js) with exact grid + prop collisions and 2.5D depth sorting!
 import { CHARACTERS, STAGES } from './data.js';
-
-const WORLD_W = 2688;
-const WORLD_H = 1512;
-
-function pointInPoly(x, y, poly) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i][0], yi = poly[i][1];
-    const xj = poly[j][0], yj = poly[j][1];
-    const intersect = ((yi > y) !== (yj > y)) && (x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi);
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
+import {
+  GRID_SIZE, WORLD_W, WORLD_H,
+  isoToWorld, worldToIso, buildStageMap, renderGroundToCanvas,
+} from './tilemap.js';
 
 export class CombatEngine {
   constructor(canvas, minimapCanvas, sprites, audio, storage, callbacks) {
@@ -35,6 +25,12 @@ export class CombatEngine {
     this.joyVec = { x: 0, y: 0 };
     this.keys = new Set();
     this.attackHeld = false;
+
+    this.mapData = null;
+    this.groundCanvas = null;
+    this.structures = [];
+    this.solidColliders = [];
+    this.walkableCells = [];
 
     this.bindKeyboard();
   }
@@ -61,53 +57,66 @@ export class CombatEngine {
     this.joyVec.y = y;
   }
 
-  // --- COHERENT STAGE COLLISION GEOMETRY ---
-  buildStageCollision(stage) {
-    this.walkPolys = (stage.walkPolys || []).map(poly =>
-      poly.map(([px, py]) => [px * WORLD_W / 100, py * WORLD_H / 100])
-    );
-    this.obstacles = (stage.obstacles || []).map(o => ({
-      x: o.x * WORLD_W / 100,
-      y: o.y * WORLD_H / 100,
-      rx: o.r * WORLD_W / 100,
-      ry: o.r * WORLD_W / 100 * 0.65,
-    }));
-    // Compute bounding box of walkable area for fast random sampling
-    let minX = WORLD_W, maxX = 0, minY = WORLD_H, maxY = 0;
-    for (const poly of this.walkPolys) {
-      for (const [x, y] of poly) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
+  // --- EXACT ISOMETRIC TILE + PROP COLLISION SOLVER ---
+  initMap(stageId) {
+    this.mapData = buildStageMap(stageId);
+    this.groundCanvas = renderGroundToCanvas(this.mapData, this.sprites.envImages);
+    this.structures = this.mapData.structures;
+    this.solidColliders = this.structures.filter(s => s.solid && s.radius > 0);
+
+    // Precompute list of open walkable tile centers for fast valid spawning
+    this.walkableCells = [];
+    const { grid } = this.mapData;
+    for (let r = 0; r < GRID_SIZE; r++) {
+      for (let c = 0; c < GRID_SIZE; c++) {
+        const cell = grid[r][c];
+        if (cell && cell.tile && !cell.solid) {
+          const pos = isoToWorld(c, r);
+          if (this.pointWalkable(pos.x, pos.y, true)) {
+            this.walkableCells.push({ c, r, x: pos.x, y: pos.y });
+          }
+        }
       }
     }
-    this.walkBounds = { minX, maxX, minY, maxY };
   }
 
-  pointWalkable(x, y) {
-    if (x < 30 || x > WORLD_W - 30 || y < 30 || y > WORLD_H - 30) return false;
-    for (const o of this.obstacles) {
-      const dx = (x - o.x) / o.rx;
-      const dy = (y - o.y) / o.ry;
+  pointWalkable(x, y, ignoreProps = false) {
+    if (!this.mapData) return false;
+    const { c, r } = worldToIso(x, y);
+    const ci = Math.round(c);
+    const ri = Math.round(r);
+    if (ci < 0 || ci >= GRID_SIZE || ri < 0 || ri >= GRID_SIZE) return false;
+    const cell = this.mapData.grid[ri][ci];
+    if (!cell || !cell.tile || cell.solid) return false;
+
+    // Check freestanding solid structure colliders (cannons, sandbags, palms, tables, flags, rocks)
+    for (const s of this.solidColliders) {
+      const dx = (x - s.x) / s.radius;
+      const dy = (y - s.y) / (s.radius * 0.56);
       if (dx * dx + dy * dy < 1) return false;
     }
-    for (const poly of this.walkPolys) {
-      if (pointInPoly(x, y, poly)) return true;
+
+    // Check unbroken destructible barrels/crates
+    if (!ignoreProps && this.props) {
+      for (const p of this.props) {
+        if (!p.solid || !p.radius) continue;
+        const dx = (x - p.x) / p.radius;
+        const dy = (y - p.y) / (p.radius * 0.56);
+        if (dx * dx + dy * dy < 1) return false;
+      }
     }
-    return false;
+    return true;
   }
 
-  isWalkable(x, y) {
-    // Check center plus small isometric foot footprint so shadows never bleed into water/walls
-    return this.pointWalkable(x, y)
-      && this.pointWalkable(x - 14, y)
-      && this.pointWalkable(x + 14, y)
-      && this.pointWalkable(x, y - 8)
-      && this.pointWalkable(x, y + 8);
+  isWalkable(x, y, ignoreProps = false) {
+    // Center + compact isometric foot footprint so characters never clip water, walls, or props
+    return this.pointWalkable(x, y, ignoreProps)
+      && this.pointWalkable(x - 14, y, ignoreProps)
+      && this.pointWalkable(x + 14, y, ignoreProps)
+      && this.pointWalkable(x, y - 8, ignoreProps)
+      && this.pointWalkable(x, y + 8, ignoreProps);
   }
 
-  // Smooth wall-sliding movement against isometric walls, water edges, and obstacles
   moveEntity(ent, dx, dy) {
     const nx = ent.x + dx;
     const ny = ent.y + dy;
@@ -116,29 +125,21 @@ export class CombatEngine {
       ent.y = ny;
       return true;
     }
-    // Try sliding along X only or Y only
-    if (Math.abs(dx) > 0.01 && this.isWalkable(nx, ent.y)) {
-      ent.x = nx;
-      return true;
-    }
-    if (Math.abs(dy) > 0.01 && this.isWalkable(ent.x, ny)) {
-      ent.y = ny;
-      return true;
-    }
-    // Try isometric diagonal wall slide (2:1 isometric wall angles!)
+    // Slide smoothly along the exact 2:1 isometric tile axes first!
     const step = Math.hypot(dx, dy);
     if (step > 0.05) {
-      const diagDirs = [
-        [0.894, 0.447], [-0.894, -0.447],
-        [0.894, -0.447], [-0.894, 0.447],
+      const isoDirs = [
+        [0.8944, 0.4472], [-0.8944, -0.4472],
+        [0.8944, -0.4472], [-0.8944, 0.4472],
+        [1, 0], [-1, 0], [0, 1], [0, -1],
       ];
-      let bestScore = 0.2;
+      let bestScore = 0.15;
       let bestMove = null;
-      for (const [ux, uy] of diagDirs) {
+      for (const [ux, uy] of isoDirs) {
         const dot = (dx * ux + dy * uy) / step;
         if (dot > bestScore) {
-          const tx = ent.x + ux * step * dot * 0.85;
-          const ty = ent.y + uy * step * dot * 0.85;
+          const tx = ent.x + ux * step * dot * 0.9;
+          const ty = ent.y + uy * step * dot * 0.9;
           if (this.isWalkable(tx, ty)) {
             bestScore = dot;
             bestMove = [tx, ty];
@@ -154,7 +155,6 @@ export class CombatEngine {
     return false;
   }
 
-  // Safe sub-stepped dash/lunge/knockback that respects walls & water
   stepMoveEntity(ent, totalDx, totalDy, steps = 8) {
     const sx = totalDx / steps;
     const sy = totalDy / steps;
@@ -163,31 +163,29 @@ export class CombatEngine {
     }
   }
 
-  sampleWalkablePoint(refX, refY, minDist = 180, maxDist = 560) {
-    // First try sampling near the player so enemies join combat briskly across walkable ground
-    for (let i = 0; i < 60; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const dist = minDist + Math.random() * (maxDist - minDist);
-      const x = refX + Math.cos(ang) * dist;
-      const y = refY + Math.sin(ang) * dist * 0.72;
-      if (this.isWalkable(x, y)) return { x, y };
+  sampleWalkablePoint(refX, refY, minDist = 200, maxDist = 660) {
+    // Prefer open walkable cells within combat engagement distance
+    const candidates = this.walkableCells.filter(cell => {
+      const d = Math.hypot(cell.x - refX, cell.y - refY);
+      return d >= minDist && d <= maxDist && this.isWalkable(cell.x, cell.y);
+    });
+    if (candidates.length > 0) {
+      const pick = candidates[Math.floor(Math.random() * candidates.length)];
+      return { x: pick.x, y: pick.y };
     }
-    // Fallback anywhere inside walkable bounds
-    const b = this.walkBounds;
-    for (let i = 0; i < 80; i++) {
-      const x = b.minX + Math.random() * (b.maxX - b.minX);
-      const y = b.minY + Math.random() * (b.maxY - b.minY);
-      if (this.isWalkable(x, y) && Math.hypot(x - refX, y - refY) >= minDist * 0.7) {
-        return { x, y };
-      }
+    const fallback = this.walkableCells.filter(cell => Math.hypot(cell.x - refX, cell.y - refY) >= minDist * 0.6);
+    if (fallback.length > 0) {
+      const pick = fallback[Math.floor(Math.random() * fallback.length)];
+      return { x: pick.x, y: pick.y };
     }
-    return { x: refX + 60, y: refY };
+    return { x: refX, y: refY };
   }
 
   startRun(stageId) {
     const stage = STAGES.find(s => s.id === stageId) || STAGES[0];
     this.stage = stage;
-    this.buildStageCollision(stage);
+    this.props = [];
+    this.initMap(stageId);
 
     this.time = 0;
     this.hitstop = 0;
@@ -200,14 +198,13 @@ export class CombatEngine {
     this.activeIdx = 0;
     const activeId = crewIds[0];
     const stats = this.storage.getCharStats(activeId);
-    const spawnX = (stage.spawn?.[0] || 48) * WORLD_W / 100;
-    const spawnY = (stage.spawn?.[1] || 54) * WORLD_H / 100;
+    const sp = this.mapData.spawn;
 
     this.player = {
       id: activeId,
       def: CHARACTERS[activeId],
-      x: spawnX,
-      y: spawnY,
+      x: sp.x,
+      y: sp.y,
       z: 0,
       vz: 0,
       facing: 1,
@@ -218,7 +215,7 @@ export class CombatEngine {
       atk: stats.atk,
       defStat: stats.def,
       crit: stats.crit,
-      baseSpd: 260 * stats.spd,
+      baseSpd: 265 * stats.spd,
       anim: 'idle',
       animTime: 0,
       actionLock: 0,
@@ -258,7 +255,7 @@ export class CombatEngine {
       waveHeal: 0,
       ultCharge: 1,
       berryMult: 1,
-      lootMagnet: 135,
+      lootMagnet: 140,
     };
 
     this.wave = 1;
@@ -277,7 +274,6 @@ export class CombatEngine {
     this.particles = [];
     this.popups = [];
     this.loots = [];
-    this.props = [];
     this.assistUnit = null;
     this.ambientParticles = [];
     this.waveClearDelay = 0;
@@ -332,7 +328,7 @@ export class CombatEngine {
 
   initAmbient() {
     this.ambientParticles = [];
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 48; i++) {
       this.ambientParticles.push({
         x: Math.random() * WORLD_W,
         y: Math.random() * WORLD_H,
@@ -345,15 +341,10 @@ export class CombatEngine {
   }
 
   spawnProps() {
-    this.props = [];
-    for (let i = 0; i < 12; i++) {
-      const pt = this.sampleWalkablePoint(this.player.x, this.player.y, 130, 820);
-      this.props.push({
-        x: pt.x, y: pt.y,
-        type: i % 2 === 0 ? 'barrel' : 'crate',
-        hp: 3, maxHp: 3, hitFlash: 0,
-      });
-    }
+    // Respawn the stage's handcrafted destructible crates, barrels & TNT barrels (skipping any right on top of player)
+    this.props = this.mapData.destructibles
+      .filter(d => Math.hypot(d.x - this.player.x, d.y - this.player.y) > 70)
+      .map(d => ({ ...d, hp: d.maxHp, hitFlash: 0 }));
   }
 
   spawnWave(waveNum) {
@@ -374,7 +365,7 @@ export class CombatEngine {
     const scale = stageMult * (1 + (waveNum - 1) * 0.22);
 
     const addEnemy = (kind) => {
-      const pt = this.sampleWalkablePoint(this.player.x, this.player.y, 200, 560);
+      const pt = this.sampleWalkablePoint(this.player.x, this.player.y, 210, 650);
       const isBoss = kind === 'boss';
       const isCap = kind === 'captain';
       const spriteKey = isBoss
@@ -533,7 +524,6 @@ export class CombatEngine {
     }
     p.animTime = 0;
 
-    // Collision-safe lunge forward
     const dx = target ? (target.x - p.x) : p.facing * 50;
     const dy = target ? (target.y - p.y) : 0;
     const dist = Math.hypot(dx, dy) || 1;
@@ -679,7 +669,7 @@ export class CombatEngine {
     const dx = (mv.x || mv.y) ? mv.x : p.facing;
     const dy = (mv.x || mv.y) ? mv.y : 0;
     const len = Math.hypot(dx, dy) || 1;
-    const dashDist = (p.ultActiveTimer > 0 || p.def.alwaysGear2) ? 185 : 140;
+    const dashDist = (p.ultActiveTimer > 0 || p.def.alwaysGear2) ? 190 : 145;
 
     const startX = p.x, startY = p.y;
     this.stepMoveEntity(p, (dx / len) * dashDist, (dy / len) * dashDist * 0.68, 10);
@@ -719,7 +709,6 @@ export class CombatEngine {
       const target = this.enemies[0];
       const ang = target ? Math.atan2(target.y - p.y, target.x - p.x) : (p.facing > 0 ? 0 : Math.PI);
       p.facing = Math.cos(ang) >= 0 ? 1 : -1;
-      // Collision-safe supersonic dash across the courtyard!
       this.stepMoveEntity(p, Math.cos(ang) * 280, Math.sin(ang) * 180, 12);
 
       this.slashes.push({
@@ -782,7 +771,7 @@ export class CombatEngine {
     p.atk = nextStats.atk;
     p.defStat = nextStats.def;
     p.crit = nextStats.crit;
-    p.baseSpd = 260 * nextStats.spd;
+    p.baseSpd = 265 * nextStats.spd;
     p.assistCd = 5.0;
     p.invuln = 0.6;
     p.anim = 'attack';
@@ -802,16 +791,38 @@ export class CombatEngine {
   // --- COMBAT MATH ---
   dealAreaDamage(cx, cy, radius, mult, opts = {}) {
     let hitAny = false;
+    const explodedBarrels = [];
+
     for (let i = this.props.length - 1; i >= 0; i--) {
       const pr = this.props[i];
-      if (Math.hypot(pr.x - cx, pr.y - cy) <= radius + 26) {
+      if (Math.hypot(pr.x - cx, pr.y - cy) <= radius + 28) {
         pr.hp -= 1;
         pr.hitFlash = 0.14;
-        this.spawnBurst(pr.x, pr.y - 16, '#d97706', 6);
+        this.spawnBurst(pr.x, pr.y - 16, pr.explosive ? '#ef4444' : '#d97706', 7);
         if (pr.hp <= 0) {
-          this.dropLoot(pr.x, pr.y, true);
           this.props.splice(i, 1);
-          this.audio.punch(false);
+          this.audio.punch(pr.explosive);
+          if (pr.explosive) {
+            explodedBarrels.push(pr);
+          } else {
+            this.dropLoot(pr.x, pr.y, true);
+          }
+        }
+      }
+    }
+
+    // Trigger fiery TNT Barrel AoE explosions!
+    for (const tnt of explodedBarrels) {
+      this.shake = Math.max(this.shake, 16);
+      this.slashes.push({ x: tnt.x, y: tnt.y - 18, kind: 'ring', radius: 225, color: '#f97316', life: 0.55, maxLife: 0.55 });
+      this.spawnBurst(tnt.x, tnt.y - 20, '#ef4444', 28);
+      this.spawnBurst(tnt.x, tnt.y - 20, '#fde047', 18);
+      this.spawnPopText(tnt.x, tnt.y - 72, 'BOUM !', '#f97316', true);
+      this.dropLoot(tnt.x, tnt.y, true, 2);
+      for (let j = this.enemies.length - 1; j >= 0; j--) {
+        const en = this.enemies[j];
+        if (Math.hypot(en.x - tnt.x, (en.y - tnt.y) * 1.2) <= 220) {
+          this.hitEnemy(en, 2.8, { knockback: 260, stun: 1.5, forceCrit: true });
         }
       }
     }
@@ -963,11 +974,12 @@ export class CombatEngine {
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
       const dist = 12 + Math.random() * 28;
-      const lx = this.isWalkable(x + Math.cos(ang) * dist, y + Math.sin(ang) * dist * 0.6) ? x + Math.cos(ang) * dist : x;
-      const ly = this.isWalkable(lx, y + Math.sin(ang) * dist * 0.6) ? y + Math.sin(ang) * dist * 0.6 : y;
+      const tx = x + Math.cos(ang) * dist;
+      const ty = y + Math.sin(ang) * dist * 0.6;
+      const ok = this.isWalkable(tx, ty, true);
       const isMeat = fromProp ? (Math.random() < 0.55) : (Math.random() < 0.16);
       this.loots.push({
-        x: lx, y: ly, z: 18,
+        x: ok ? tx : x, y: ok ? ty : y, z: 18,
         vz: 95 + Math.random() * 40,
         type: isMeat ? 'meat' : 'berry',
         value: isMeat ? Math.round(this.player.maxHp * 0.16) : Math.round((140 + this.wave * 65) * this.mods.berryMult),
@@ -1056,7 +1068,6 @@ export class CombatEngine {
       this.triggerBasicAttack();
     }
 
-    // Coherent collision-checked player movement
     const mv = this.getMoveVector();
     const moving = Math.hypot(mv.x, mv.y) > 0.08;
     const moveSpeed = p.baseSpd * this.mods.moveSpd * (isGear2 ? 1.35 : 1) * (p.actionLock > 0 ? 0.35 : 1);
@@ -1076,7 +1087,7 @@ export class CombatEngine {
       if (this.comboTimer <= 0) this.combo = 0;
     }
 
-    // Tag-team assist ally AI
+    // Tag-team assist ally
     if (this.assistUnit) {
       const a = this.assistUnit;
       a.timer -= dt;
@@ -1098,7 +1109,7 @@ export class CombatEngine {
       if (a.timer <= 0) this.assistUnit = null;
     }
 
-    // Update enemies AI with coherent wall/water collisions
+    // Enemy AI with exact tile & prop collision avoidance
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       e.animTime = (e.animTime || 0) + dt;
@@ -1135,7 +1146,7 @@ export class CombatEngine {
       e.facing = dx >= 0 ? 1 : -1;
       e.atkCd -= dt;
 
-      const idealRange = e.isRanged ? 275 : e.kind === 'boss' ? 102 : 66;
+      const idealRange = e.isRanged ? 285 : e.kind === 'boss' ? 105 : 68;
 
       if (e.state === 'windup') {
         e.windup -= dt;
@@ -1155,7 +1166,7 @@ export class CombatEngine {
               });
             }
           } else {
-            if (dist < idealRange + 50) {
+            if (dist < idealRange + 52) {
               this.hurtPlayer(e.atk);
             }
             if (e.kind === 'boss') {
@@ -1205,27 +1216,42 @@ export class CombatEngine {
       if (c.life <= 0) this.corpses.splice(i, 1);
     }
 
-    // Update projectiles
+    // Update projectiles (stop enemy bullets on solid fortress walls!)
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
       pr.life -= dt;
 
-      if (pr.fromPlayer) {
-        for (let j = this.enemies.length - 1; j >= 0; j--) {
-          const e = this.enemies[j];
-          if (pr.hitSet.has(e.id)) continue;
-          if (Math.hypot(e.x - pr.x, (e.y - pr.y) * 1.25) < pr.radius + e.radius) {
-            pr.hitSet.add(e.id);
-            this.hitEnemy(e, pr.mult, { knockback: 140, stun: 0.45, isSkill: true });
-            if (!pr.pierce) { pr.life = 0; break; }
+      // Check solid fortress wall block for enemy bullets
+      if (!pr.fromPlayer) {
+        const { c, r } = worldToIso(pr.x, pr.y + 20);
+        const ci = Math.round(c), ri = Math.round(r);
+        if (ci >= 0 && ci < GRID_SIZE && ri >= 0 && ri < GRID_SIZE) {
+          const cell = this.mapData.grid[ri][ci];
+          if (cell && cell.tile && cell.solid) {
+            this.spawnBurst(pr.x, pr.y, '#cbd5e1', 4);
+            pr.life = 0;
           }
         }
-      } else {
-        if (Math.hypot(p.x - pr.x, (p.y - 24 - pr.y) * 1.2) < pr.radius + 18) {
-          this.hurtPlayer(pr.dmg);
-          pr.life = 0;
+      }
+
+      if (pr.life > 0) {
+        if (pr.fromPlayer) {
+          for (let j = this.enemies.length - 1; j >= 0; j--) {
+            const e = this.enemies[j];
+            if (pr.hitSet.has(e.id)) continue;
+            if (Math.hypot(e.x - pr.x, (e.y - pr.y) * 1.25) < pr.radius + e.radius) {
+              pr.hitSet.add(e.id);
+              this.hitEnemy(e, pr.mult, { knockback: 140, stun: 0.45, isSkill: true });
+              if (!pr.pierce) { pr.life = 0; break; }
+            }
+          }
+        } else {
+          if (Math.hypot(p.x - pr.x, (p.y - 24 - pr.y) * 1.2) < pr.radius + 18) {
+            this.hurtPlayer(pr.dmg);
+            pr.life = 0;
+          }
         }
       }
       if (pr.life <= 0) this.projectiles.splice(i, 1);
@@ -1380,42 +1406,50 @@ export class CombatEngine {
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    ctx.fillStyle = '#0c1929';
+    ctx.fillStyle = '#0a2947';
     ctx.fillRect(0, 0, w, h);
 
-    // Enlarged world zoom: shows rich grand scale of Marineford / Sabaody / Wano!
-    const zoom = Math.max(0.82, Math.min(1.08, h / 820));
+    const zoom = Math.max(0.76, Math.min(1.02, h / 860));
     const sx = (Math.random() - 0.5) * this.shake;
     const sy = (Math.random() - 0.5) * this.shake;
 
     const halfW = (w / 2) / zoom;
     const halfH = (h / 2) / zoom;
-    const camX = Math.max(halfW, Math.min(WORLD_W - halfW, this.camera.x));
-    const camY = Math.max(halfH, Math.min(WORLD_H - halfH, this.camera.y));
+    const camX = Math.max(halfW * 0.5, Math.min(WORLD_W - halfW * 0.5, this.camera.x));
+    const camY = Math.max(halfH * 0.5, Math.min(WORLD_H - halfH * 0.5, this.camera.y));
 
     ctx.save();
     ctx.translate(w / 2 + sx, h / 2 + sy);
     ctx.scale(zoom, zoom);
     ctx.translate(-camX, -camY);
 
-    // 1. Enlarged Isometric Battlefield Map (2688 x 1512)
-    const mapImg = this.sprites.images[`map_${this.stage.id}`];
-    if (mapImg) {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(mapImg, 0, 0, WORLD_W, WORLD_H);
+    // 1. Pre-rendered Tilemap Ground Layer (Ocean + Interlocking Isometric Floor Tiles)
+    if (this.groundCanvas) {
+      ctx.drawImage(this.groundCanvas, 0, 0);
     }
 
-    // 2. Darken overlay for Oni Giri / Gear Second cinematic pop
+    // 2. Darken overlay for Ultimate cinematics
     if (this.darkenOverlay > 0.01) {
       ctx.fillStyle = `rgba(5, 8, 18, ${this.darkenOverlay * 0.75})`;
       ctx.fillRect(0, 0, WORLD_W, WORLD_H);
     }
 
-    // 3. Y-Sorted Render Queue (2.5D isometric depth!)
+    // 3. True 2.5D Y-Sorted Render Queue (Walls, Gates, Cannons, Stalls, Palms, Barrels, Heroes, Enemies!)
     const drawables = [];
+    const viewMinX = camX - halfW - 220;
+    const viewMaxX = camX + halfW + 220;
+    const viewMinY = camY - halfH - 220;
+    const viewMaxY = camY + halfH + 260;
+
+    for (const st of this.structures) {
+      if (st.x < viewMinX || st.x > viewMaxX || st.y < viewMinY || st.y > viewMaxY) continue;
+      drawables.push({ y: st.y + (st.zBias || 0), fn: () => this.sprites.drawEnvSprite(ctx, st) });
+    }
+    for (const pr of this.props) {
+      if (pr.x < viewMinX || pr.x > viewMaxX || pr.y < viewMinY || pr.y > viewMaxY) continue;
+      drawables.push({ y: pr.y, fn: () => this.sprites.drawEnvSprite(ctx, pr) });
+    }
     for (const c of this.corpses) drawables.push({ y: c.y - 2, fn: () => this.sprites.drawDefeatedEnemy(ctx, c) });
-    for (const pr of this.props) drawables.push({ y: pr.y, fn: () => this.sprites.drawProp(ctx, pr) });
     for (const l of this.loots) drawables.push({ y: l.y, fn: () => this.drawLoot(ctx, l) });
     for (const e of this.enemies) drawables.push({ y: e.y, fn: () => this.sprites.drawEnemy(ctx, e, this.time) });
     if (this.assistUnit) {
@@ -1425,6 +1459,7 @@ export class CombatEngine {
         fn: () => this.sprites.drawHero(ctx, a.def.spriteType, a.anim, a.animTime, a.x, a.y, 0, a.facing, 1.48, a.def.accent, 0),
       });
     }
+
     const p = this.player;
     const isGear2 = p.def.spriteType === 'luffy' && (p.ultActiveTimer > 0 || p.def.alwaysGear2);
     drawables.push({
@@ -1695,35 +1730,32 @@ export class CombatEngine {
   }
 
   renderMinimap() {
-    if (!this.mctx || !this.minimap) return;
+    if (!this.mctx || !this.minimap || !this.mapData) return;
     const mc = this.mctx;
     const mw = this.minimap.width;
     const mh = this.minimap.height;
     mc.clearRect(0, 0, mw, mh);
 
-    mc.fillStyle = 'rgba(12, 24, 42, 0.92)';
+    mc.fillStyle = 'rgba(10, 26, 48, 0.94)';
     mc.fillRect(0, 0, mw, mh);
 
     const sx = mw / WORLD_W, sy = mh / WORLD_H;
 
-    // Draw actual walkable map silhouette on minimap!
-    mc.fillStyle = 'rgba(148, 163, 184, 0.28)';
-    mc.strokeStyle = 'rgba(251, 191, 36, 0.35)';
-    mc.lineWidth = 0.8;
-    for (const poly of this.walkPolys) {
-      mc.beginPath();
-      poly.forEach(([px, py], idx) => {
-        if (idx === 0) mc.moveTo(px * sx, py * sy);
-        else mc.lineTo(px * sx, py * sy);
-      });
-      mc.closePath();
-      mc.fill();
-      mc.stroke();
+    // Draw exact isometric tile grid on minimap!
+    const { grid } = this.mapData;
+    for (let r = 0; r < GRID_SIZE; r++) {
+      for (let c = 0; c < GRID_SIZE; c++) {
+        const cell = grid[r][c];
+        if (!cell || !cell.tile) continue;
+        const pos = isoToWorld(c, r);
+        mc.fillStyle = cell.solid ? 'rgba(251, 191, 36, 0.45)' : 'rgba(148, 163, 184, 0.35)';
+        mc.fillRect(pos.x * sx - 1.8, pos.y * sy - 1.2, 3.6, 2.4);
+      }
     }
 
-    // Props
-    mc.fillStyle = '#d97706';
+    // Destructible props (orange = crate/barrel, bright red = TNT)
     for (const pr of this.props) {
+      mc.fillStyle = pr.explosive ? '#f97316' : '#d97706';
       mc.fillRect(pr.x * sx - 1.2, pr.y * sy - 1.2, 2.4, 2.4);
     }
 

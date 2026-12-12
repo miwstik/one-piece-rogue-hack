@@ -1,10 +1,12 @@
-// HD Sprite Atlas Loader & Renderer (Luffy, Zoro, and 4 Animated Marine/Pirate Enemies)
-// Zero fake procedural characters — every entity renders from crisp 2x HD extracted atlases!
+// HD Sprite Atlas & Modular Isometric Environment Loader/Renderer
+// Zero fake procedural characters or static backgrounds — 100% real extracted HD sprites & tiles!
+import { ENV_SPRITE_LIST } from './tilemap.js';
 
 export class SpriteManager {
   constructor() {
     this.atlases = {};
     this.images = {};
+    this.envImages = {};
     this.ready = false;
   }
 
@@ -14,9 +16,9 @@ export class SpriteManager {
       luffy_sheet: 'assets/sprites/luffy.png',
       zoro_sheet: 'assets/sprites/zoro.png',
       enemies_sheet: 'assets/sprites/enemies.png',
-      map_marineford: 'assets/maps/marineford.png',
-      map_sabaody: 'assets/maps/sabaody.png',
-      map_wano: 'assets/maps/wano.png',
+      thumb_marineford: 'assets/maps/thumb_marineford.png',
+      thumb_sabaody: 'assets/maps/thumb_sabaody.png',
+      thumb_wano: 'assets/maps/thumb_wano.png',
       icon_berry: 'assets/icons/berry_coin.png',
       icon_meat: 'assets/icons/meat_small.png',
       icon_chest: 'assets/icons/chest_epic.png',
@@ -64,8 +66,13 @@ export class SpriteManager {
     ]);
 
     const entries = Object.entries(imgList);
-    const loaded = await Promise.all(entries.map(([, src]) => loadImg(src)));
-    entries.forEach(([k], i) => { this.images[k] = loaded[i]; });
+    const [loadedMain, loadedEnv] = await Promise.all([
+      Promise.all(entries.map(([, src]) => loadImg(src))),
+      Promise.all(ENV_SPRITE_LIST.map(name => loadImg(`assets/env/${name}.png`))),
+    ]);
+
+    entries.forEach(([k], i) => { this.images[k] = loadedMain[i]; });
+    ENV_SPRITE_LIST.forEach((name, i) => { this.envImages[name] = loadedEnv[i]; });
 
     if (luffyMeta && this.images.luffy_sheet) {
       this.atlases.luffy = { img: this.images.luffy_sheet, meta: luffyMeta };
@@ -80,7 +87,6 @@ export class SpriteManager {
   }
 
   drawHero(ctx, spriteType, animName, animTime, x, y, z, facing, scale = 1.55, tint = null, flash = 0) {
-    // Ground contact shadow
     ctx.save();
     ctx.fillStyle = 'rgba(10, 15, 25, 0.44)';
     ctx.beginPath();
@@ -146,7 +152,6 @@ export class SpriteManager {
     const isCaptain = kind === 'captain';
     const sc = isBoss ? 1.62 : isCaptain ? 1.26 : 1.0;
 
-    // Ground shadow + Elite/Boss Haki Aura rings
     ctx.save();
     ctx.fillStyle = isBoss ? 'rgba(185, 28, 28, 0.42)' : 'rgba(10, 15, 25, 0.42)';
     ctx.beginPath();
@@ -197,7 +202,6 @@ export class SpriteManager {
     ctx.drawImage(atlas.img, frame * cw, anim.row * ch, cw, ch, -dw / 2, -dh + 10, dw, dh);
     ctx.restore();
 
-    // Telegraph exclamation mark above head
     if (state === 'windup') {
       ctx.save();
       ctx.fillStyle = '#ef4444';
@@ -210,7 +214,6 @@ export class SpriteManager {
       ctx.restore();
     }
 
-    // Stun stars
     if (stunned > 0) {
       ctx.save();
       ctx.translate(x, y - z - 70 * sc);
@@ -224,7 +227,6 @@ export class SpriteManager {
       ctx.restore();
     }
 
-    // Mini HP bar above normal & captain enemies (Boss has top HUD bar)
     if (!isBoss && (e.hp < e.maxHp || isCaptain)) {
       const bw = 38 * sc;
       const bx = x - bw / 2;
@@ -236,45 +238,32 @@ export class SpriteManager {
     }
   }
 
-  drawProp(ctx, p) {
+  // Draw any modular wall, gate, pillar, cannon, market stall, palm tree, or destructible barrel/crate
+  drawEnvSprite(ctx, p) {
+    const img = this.envImages[p.sprite];
+    if (!img) return;
+    // Assets from IMG_7107 & IMG_7110 are extracted at 2x HD -> normalize display scale cleanly
+    const isWallOrGate = p.sprite.startsWith('wall_') || p.sprite.startsWith('gate_') || p.sprite.startsWith('arch_') || p.sprite.startsWith('rail_') || p.sprite.startsWith('corner_') || p.sprite.startsWith('pillar_') || p.sprite.startsWith('door_') || p.sprite.startsWith('bollard_');
+    const baseRatio = isWallOrGate ? 0.78 : 0.72;
+    const dw = img.width * baseRatio * (p.scale || 1.0);
+    const dh = img.height * baseRatio * (p.scale || 1.0);
+
     ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.fillStyle = 'rgba(10,15,25,0.38)';
-    ctx.beginPath();
-    ctx.ellipse(0, 4, 20, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
-    if (p.hitFlash > 0) ctx.filter = 'brightness(2)';
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#1c1917';
-
-    if (p.type === 'barrel') {
-      ctx.fillStyle = '#92400e';
+    // Subtle ground contact shadow for freestanding props
+    if (!isWallOrGate && (p.radius || p.destructible)) {
+      ctx.fillStyle = p.explosive ? 'rgba(239, 68, 68, 0.28)' : 'rgba(10, 15, 25, 0.34)';
       ctx.beginPath();
-      ctx.ellipse(0, -14, 15, 19, 0, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 3.2;
-      ctx.beginPath(); ctx.moveTo(-14, -20); ctx.lineTo(14, -20); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-14, -8); ctx.lineTo(14, -8); ctx.stroke();
-      ctx.fillStyle = '#b45309';
-      ctx.strokeStyle = '#1c1917';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.ellipse(0, -29, 12, 5, 0, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-    } else {
-      ctx.fillStyle = '#b45309';
-      ctx.beginPath();
-      ctx.roundRect(-16, -32, 32, 32, 3);
-      ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(-14, -30); ctx.lineTo(14, -2);
-      ctx.moveTo(14, -30); ctx.lineTo(-14, -2);
-      ctx.stroke();
+      ctx.ellipse(p.x, p.y + 4, (p.radius || 24) * 1.05, (p.radius || 24) * 0.52, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
+
+    if (p.hitFlash > 0) {
+      ctx.filter = 'brightness(2.2) saturate(0.35)';
+    }
+    ctx.drawImage(img, p.x - dw / 2, p.y - dh + (p.oyDraw || 14), dw, dh);
     ctx.restore();
   }
 }

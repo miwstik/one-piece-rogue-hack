@@ -242,15 +242,14 @@ export const BLESSINGS = [
   },
 ];
 
-// World size is 2688 x 1512 (enlarged 2.625x isometric battlefields!)
-// walkPolys and obstacles use normalized 0..100 percentages matching the actual floor/bridges/walls of each map.
+// Stages rendered live by the 2.5D isometric tilemap engine (js/tilemap.js)
 export const STAGES = [
   {
     id: 'marineford',
     chapter: 'CHAPITRE 5',
     name: 'FORT DE MARINEFORD',
     shortName: 'Marineford',
-    mapImg: 'assets/maps/marineford.png',
+    mapImg: 'assets/maps/thumb_marineford.png',
     cost: 10,
     recommendedPower: 45000,
     waves: 5,
@@ -262,43 +261,14 @@ export const STAGES = [
     bossAura: '#ef4444',
     rewardBerrys: 12500,
     rewardGems: 180,
-    spawn: [47, 53],
-    walkPolys: [
-      // Central Stone Fortress Plaza (strictly clear of the inner water canal)
-      [[31,48], [42,41], [48,46], [53,51], [65,60], [60,68], [49,66], [37,58]],
-      // Central Grand Stairs
-      [[48,47], [53,41], [57,44], [52,51]],
-      // Upper Marine Courtyard (in front of MARINE gate, strictly clear of moat dropoff)
-      [[49,36], [56,30], [72,41], [67,46], [54,41]],
-      // Upper-Right Stone Terrace
-      [[69,38], [80,34], [84,39], [74,46]],
-      // Wooden Arch Bridge
-      [[38,29], [46,24], [49,28], [41,34]],
-      // Upper-Left Dock Courtyard
-      [[21,36], [32,27], [41,33], [30,42]],
-      // Right Rampart Stairs
-      [[74,44], [81,43], [84,54], [77,56]],
-      // Lower-Right Dirt Path & Bridge
-      [[65,68], [80,55], [87,60], [73,74], [62,73]],
-      // Lower-Center Stairs to Dirt Path
-      [[62,62], [68,61], [70,68], [65,71]],
-      // Main Front Iron Gate Passage
-      [[32,57], [38,61], [34,66], [29,62]],
-      // Harbor Stone Quay (strictly inside pier, clear of water/boats)
-      [[22,63], [31,59], [43,73], [35,80]],
-    ],
-    obstacles: [
-      { x: 42.5, y: 49.5, r: 2.3 }, // Sandbag bunker NW
-      { x: 51.5, y: 57.5, r: 2.4 }, // Sandbag bunker SE
-    ],
-    desc: 'Infiltrez la forteresse de la Marine entre docks, ponts et remparts glacés.',
+    desc: 'Forteresse de la Marine en marbre, remparts crénelés, canons et quais sur l\'océan.',
   },
   {
     id: 'sabaody',
     chapter: 'CHAPITRE 6',
     name: 'ARCHIPEL DE SABAODY',
     shortName: 'Sabaody',
-    mapImg: 'assets/maps/sabaody.png',
+    mapImg: 'assets/maps/thumb_sabaody.png',
     cost: 10,
     recommendedPower: 65000,
     waves: 5,
@@ -310,46 +280,14 @@ export const STAGES = [
     bossAura: '#f59e0b',
     rewardBerrys: 16800,
     rewardGems: 240,
-    spawn: [44, 52],
-    walkPolys: [
-      // Center Tavern Wooden Deck & Courtyard
-      [[30,49], [44,41], [63,51], [61,60], [42,62], [29,54]],
-      // North Stairs to Fairground
-      [[48,38], [56,27], [60,30], [52,41]],
-      // North Fairground Plaza
-      [[52,20], [66,15], [73,23], [60,29]],
-      // East Suspension Bridge
-      [[60,48], [72,39], [76,43], [65,52]],
-      // Upper-Right Mangrove Clearing
-      [[69,29], [86,28], [91,37], [76,43], [69,36]],
-      // Lower East Bridge
-      [[59,60], [72,66], [69,71], [57,64]],
-      // South-East Mangrove Clearing
-      [[68,69], [85,62], [93,68], [76,80], [66,76]],
-      // East Connecting Stairs
-      [[82,45], [87,44], [89,55], [83,56]],
-      // East-Mid Landing
-      [[82,55], [92,57], [90,65], [81,63]],
-      // Root Ramp down to SW Boardwalk
-      [[31,60], [38,59], [35,74], [26,74]],
-      // SW Boardwalk
-      [[14,75], [37,72], [40,82], [17,85]],
-      // South Wooden Boardwalk Bridge
-      [[38,81], [70,79], [69,87], [40,87]],
-    ],
-    obstacles: [
-      { x: 41.5, y: 41.5, r: 4.8 }, // Main Tavern Building
-      { x: 55.5, y: 45.0, r: 3.4 }, // Side Cottage
-      { x: 48.5, y: 55.5, r: 1.7 }, // Bubble Machine
-    ],
-    desc: 'Traversez les racines de mangroves, pontons et ponts suspendus sous les bulles.',
+    desc: 'Port pirate tropical, étals de marché, palmiers, plage dorée et pontons en bois.',
   },
   {
     id: 'wano',
     chapter: 'CHAPITRE 7',
-    name: 'FORTERESSE DE WANO KUNI',
-    shortName: 'Wano Kuni',
-    mapImg: 'assets/maps/wano.png',
+    name: 'CITADELLE DE WANO',
+    shortName: 'Wano',
+    mapImg: 'assets/maps/thumb_wano.png',
     cost: 10,
     recommendedPower: 82000,
     waves: 5,
@@ -361,36 +299,7 @@ export const STAGES = [
     bossAura: '#a855f7',
     rewardBerrys: 24000,
     rewardGems: 320,
-    spawn: [50, 56],
-    walkPolys: [
-      // Lower Village Road (clear of roofs)
-      [[13,86], [26,76], [36,86], [22,93]],
-      // 3 Red Wooden Bridges across River
-      [[13,62], [20,58], [22,62], [16,66]],
-      [[25,74], [33,70], [36,74], [28,79]],
-      [[37,86], [44,82], [47,86], [40,91]],
-      // Riverbank Lower Road
-      [[17,64], [38,56], [56,74], [47,85], [32,74]],
-      // Central Grand Processional Road (through both Red Torii Gates)
-      [[35,62], [68,36], [73,41], [41,68]],
-      // Middle-Left Training Courtyard
-      [[24,45], [46,29], [56,37], [37,55], [27,50]],
-      // Left Stairs down to Riverbank
-      [[25,51], [31,48], [33,53], [28,57]],
-      // Middle-Right Courtyard (inside wooden palisades)
-      [[49,61], [64,51], [82,58], [66,72], [53,65]],
-      // Upper Pagoda Grand Stone Plaza
-      [[59,29], [77,17], [88,28], [74,39]],
-      // Upper-Left Garden Path
-      [[55,22], [69,15], [73,20], [60,27]],
-    ],
-    obstacles: [
-      { x: 74.5, y: 21.5, r: 2.1 }, // Brazier N
-      { x: 84.5, y: 29.0, r: 2.1 }, // Brazier E
-      { x: 74.5, y: 37.5, r: 2.1 }, // Brazier S
-      { x: 46.0, y: 44.0, r: 3.1 }, // Hay & Wooden Wall Barrier
-    ],
-    desc: 'Franchissez les ponts rouges et les portes torii sous une pluie de sakura.',
+    desc: 'Bastion fortifié en grès avec double cour, canal d\'eau et ponts gardés par des barils explosifs.',
   },
 ];
 

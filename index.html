@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>One Piece: Grand Line Roguelike</title>
   <link rel="icon" type="image/png" href="assets/icons/rel_strawhat.png" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <div id="app-shell">
@@ -45,15 +45,19 @@
           <div class="sunny-viewport" id="sunny-viewport">
             <img src="assets/ui/sunny_deck.png" class="sunny-art" alt="Thousand Sunny" />
             <div class="sunny-waves-fx"></div>
+            <canvas id="sunny-fx-canvas" class="ambient-canvas"></canvas>
             <!-- Interactive deck hotspots aligned cleanly over the ship deck features -->
             <button class="deck-hotspot" style="left: 35%; top: 29%;" data-spot="kitchen" title="Cuisine de Sanji">
               <span class="spot-dot"></span>
+              <span class="spot-ring"></span>
             </button>
             <button class="deck-hotspot" style="left: 68%; top: 15%;" data-spot="workshop" title="Atelier d'Usopp">
               <span class="spot-dot"></span>
+              <span class="spot-ring"></span>
             </button>
             <button class="deck-hotspot" style="left: 88%; top: 41%;" data-spot="training" title="Banc d'Entraînement">
               <span class="spot-dot"></span>
+              <span class="spot-ring"></span>
             </button>
             <!-- Tap crew members for speech bubbles -->
             <button class="crew-tap-zone" style="left: 16%; top: 44%;" data-crew-talk="luffy" aria-label="Luffy"></button>
@@ -70,7 +74,7 @@
           </div>
           <div class="active-crew-grid" id="hub-active-crew"></div>
 
-          <button class="btn-adventure" id="btn-launch-adventure">
+          <button class="btn-adventure btn-sheen" id="btn-launch-adventure">
             <div class="adv-main">LANCER L'AVENTURE ⚓</div>
             <div class="adv-sub" id="hub-stage-sub">CHAPITRE 5 : MARINEFORD · COÛT : 10 🍖</div>
           </button>
@@ -83,17 +87,20 @@
           <button class="btn-back-circle" data-nav="hub">←</button>
           <div class="scroll-title">RECRUTEMENT DE PIRATES</div>
           <div class="gacha-curr">
-            <span><img src="assets/icons/gem_1.png" alt="" /> <b id="gacha-gems">14 280</b></span>
-            <span><img src="assets/icons/berry_coin.png" alt="" /> <b id="gacha-berrys">420 500</b></span>
+            <span id="gacha-gems-pill"><img src="assets/icons/gem_1.png" alt="" /> <b id="gacha-gems">14 280</b></span>
+            <span id="gacha-berrys-pill"><img src="assets/icons/berry_coin.png" alt="" /> <b id="gacha-berrys">420 500</b></span>
           </div>
         </div>
 
         <div class="banner-tabs" id="gacha-banner-tabs"></div>
 
         <div class="gacha-showcase" id="gacha-showcase">
+          <canvas id="gacha-bg-canvas" class="ambient-canvas"></canvas>
           <div class="haki-sparks"></div>
-          <div class="wanted-frame">
-            <div class="wanted-tag">NOUVEAU · TAUX BOOSTÉ !</div>
+          <div class="wanted-frame" id="gacha-wanted-frame">
+            <div class="wanted-foil"></div>
+            <div class="wanted-tag" id="gacha-wanted-tag">NOUVEAU · TAUX BOOSTÉ !</div>
+            <div class="wanted-bounty-ribbon" id="gacha-featured-bounty">PRIME : 1 111 000 000 ฿</div>
             <img id="gacha-featured-img" src="assets/portraits/zoro_wano_poster.png" alt="Featured Pirate" />
             <div class="wanted-info">
               <div class="wanted-rarity" id="gacha-featured-rarity">SSR ★★★★★</div>
@@ -104,7 +111,7 @@
         </div>
 
         <div class="gacha-footer">
-          <div class="pity-box">
+          <div class="pity-box" id="pity-box">
             <div class="pity-label">COMPTEUR DE GARANTIE : <span id="pity-text">72 / 90</span> (SSR GARANTI)</div>
             <div class="pity-bar-bg"><div class="pity-bar-fill" id="pity-bar-fill" style="width:80%"></div></div>
           </div>
@@ -113,7 +120,7 @@
               <div class="g-btn-title">RECRUTER x1</div>
               <div class="g-btn-cost"><img src="assets/icons/gem_1.png" alt="" /> 300</div>
             </button>
-            <button class="btn-gacha-gold" id="btn-pull-10">
+            <button class="btn-gacha-gold btn-sheen" id="btn-pull-10">
               <div class="g-btn-title">RECRUTER x10</div>
               <div class="g-btn-cost"><img src="assets/icons/gem_1.png" alt="" /> 2 700</div>
               <div class="g-btn-badge">SR / SSR GARANTI !</div>
@@ -300,7 +307,7 @@
           <button class="btn-reroll" id="btn-reroll-blessing">
             🎲 RELANCER (100<img src="assets/icons/berry_coin.png" alt="" />)
           </button>
-          <button class="btn-confirm-gold" id="btn-confirm-blessing">CONFIRMER LE CHOIX</button>
+          <button class="btn-confirm-gold btn-sheen" id="btn-confirm-blessing">CONFIRMER LE CHOIX</button>
         </div>
 
         <div class="blessing-footer" id="blessing-active-list">
@@ -321,6 +328,9 @@
 
       <!-- ==================== GACHA SUMMON CINEMATIC OVERLAY ==================== -->
       <div id="overlay-summon" class="modal-overlay summon-overlay hidden">
+        <canvas id="summon-vfx-canvas" class="summon-vfx-canvas"></canvas>
+        <div id="summon-flash" class="summon-flash"></div>
+        <button id="btn-summon-skip" class="summon-skip-btn hidden">PASSER ⏭</button>
         <div id="summon-stage" class="summon-stage"></div>
       </div>
 
@@ -369,6 +379,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/game.js"></script>
+  <script type="module" src="js/game.js?v=5"></script>
 </body>
 </html>

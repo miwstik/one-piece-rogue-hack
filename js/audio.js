@@ -203,36 +203,195 @@ export class SoundFX {
     });
   }
 
-  summonBurst(isSSR = false) {
+  tabSwitch() {
     const ctx = this.ensure();
     if (!ctx) return;
     const t = ctx.currentTime;
-    // Paper tear noise
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520, t);
+    osc.frequency.exponentialRampToValueAtTime(760, t + 0.04);
+    g.gain.setValueAtTime(0.08, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.055);
+  }
+
+  summonCharge(isSSR = false) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer(ctx, 0.9);
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.Q.value = 3.5;
+    filt.frequency.setValueAtTime(260, t);
+    filt.frequency.exponentialRampToValueAtTime(isSSR ? 2400 : 1500, t + 0.85);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.02, t);
+    ng.gain.linearRampToValueAtTime(0.18, t + 0.72);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.88);
+    src.connect(filt).connect(ng).connect(ctx.destination);
+    src.start(t);
+
+    const base = isSSR ? [220, 330, 440] : [196, 294];
+    base.forEach((f) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.5, t + 0.82);
+      g.gain.setValueAtTime(0.01, t);
+      g.gain.linearRampToValueAtTime(0.08, t + 0.65);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.88);
+    });
+  }
+
+  summonHakiCrack() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, t);
+    osc.frequency.exponentialRampToValueAtTime(34, t + 0.42);
+    g.gain.setValueAtTime(0.32, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.46);
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer(ctx, 0.32);
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'highpass';
+    filt.frequency.value = 1800;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.24, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.30);
+    src.connect(filt).connect(ng).connect(ctx.destination);
+    src.start(t);
+  }
+
+  summonTear(isSSR = false) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer(ctx, 0.28);
     const filt = ctx.createBiquadFilter();
     filt.type = 'bandpass';
-    filt.frequency.value = 1800;
+    filt.Q.value = 1.6;
+    filt.frequency.setValueAtTime(2400, t);
+    filt.frequency.exponentialRampToValueAtTime(900, t + 0.25);
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.22, t);
+    ng.gain.setValueAtTime(0.28, t);
     ng.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
     src.connect(filt).connect(ng).connect(ctx.destination);
     src.start(t);
 
-    // Fanfare arpeggio
-    const notes = isSSR ? [523, 659, 784, 1046, 1318, 1568] : [440, 554, 659, 880];
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isSSR ? 180 : 140, t + 0.04);
+    osc.frequency.exponentialRampToValueAtTime(48, t + 0.34);
+    g.gain.setValueAtTime(isSSR ? 0.28 : 0.18, t + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t + 0.04);
+    osc.stop(t + 0.38);
+  }
+
+  summonStar(idx = 0) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const scale = [1046.5, 1174.7, 1318.5, 1568.0, 2093.0];
+    const f = scale[idx % scale.length];
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.13, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.24);
+  }
+
+  summonReveal(rarity = 'R') {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const isSSR = rarity === 'SSR';
+    const isSR = rarity === 'SR';
+    const notes = isSSR
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568.0]
+      : isSR
+        ? [440, 554.37, 659.25, 880, 1108.7]
+        : [392, 493.88, 587.33, 783.99];
     notes.forEach((f, i) => {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
-      osc.type = isSSR ? 'triangle' : 'sine';
-      const st = t + 0.14 + i * 0.075;
+      osc.type = isSSR ? 'sawtooth' : 'triangle';
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = isSSR ? 3200 : 2400;
+      const st = t + i * 0.065;
       osc.frequency.setValueAtTime(f, st);
-      g.gain.setValueAtTime(isSSR ? 0.16 : 0.11, st);
-      g.gain.exponentialRampToValueAtTime(0.001, st + 0.45);
-      osc.connect(g).connect(ctx.destination);
+      g.gain.setValueAtTime(isSSR ? 0.12 : 0.11, st);
+      g.gain.exponentialRampToValueAtTime(0.001, st + (isSSR ? 0.65 : 0.42));
+      osc.connect(filt).connect(g).connect(ctx.destination);
       osc.start(st);
-      osc.stop(st + 0.48);
+      osc.stop(st + (isSSR ? 0.68 : 0.45));
     });
+  }
+
+  cardFlip(isHigh = false) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = isHigh ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(isHigh ? 880 : 540, t);
+    osc.frequency.exponentialRampToValueAtTime(isHigh ? 1760 : 820, t + 0.08);
+    g.gain.setValueAtTime(isHigh ? 0.14 : 0.08, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + (isHigh ? 0.24 : 0.1));
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + (isHigh ? 0.25 : 0.11));
+  }
+
+  forgeAnvil() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    [1280, 1920, 2640].forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.94, t + 0.35);
+      g.gain.setValueAtTime(0.14 / (i + 1), t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.4);
+    });
+    this.levelUp();
+  }
+
+  summonBurst(isSSR = false) {
+    this.summonTear(isSSR);
+    this.summonReveal(isSSR ? 'SSR' : 'SR');
   }
 
   levelUp() {

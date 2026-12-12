@@ -1,9 +1,10 @@
 // Main Game Controller & State Machine for One Piece: Grand Line Roguelike
 import { CHARACTERS, RARITIES, RELICS, BANNERS, BLESSINGS, STAGES, SHOP_ITEMS } from './data.js';
 import { GameStorage } from './storage.js';
-import { SoundFX } from './audio.js';
+import { SoundFX } from './audio.js?v=5';
 import { SpriteManager } from './sprites.js';
 import { CombatEngine } from './combat.js';
+import { SunnyAmbientCanvas, GachaAmbientCanvas, SummonCinematicCanvas } from './gacha_vfx.js?v=5';
 
 const fmt = (n) => Math.round(n).toLocaleString('fr-FR');
 
@@ -19,6 +20,20 @@ class GrandLineApp {
     this.selectedCrewId = 'luffy';
     this.relicPickCtx = null; // { charId, slotIdx }
     this.kitchenSnackUsed = false;
+
+    // Animated counter cache
+    this._numCache = {};
+    this._numRafs = {};
+
+    // Summon cinematic timers & live crew sprite preview loop
+    this._summonTimers = [];
+    this._crewAnimRaf = null;
+    this._crewPreviewState = { anim: 'idle', time: 0, burstTimer: 0 };
+
+    // Ambient & cinematic canvas engines
+    this.sunnyFx = new SunnyAmbientCanvas(document.getElementById('sunny-fx-canvas'));
+    this.gachaFx = new GachaAmbientCanvas(document.getElementById('gacha-bg-canvas'));
+    this.summonFx = new SummonCinematicCanvas(document.getElementById('summon-vfx-canvas'));
 
     // Blessing selection state
     this.offeredBlessings = [];
@@ -45,6 +60,7 @@ class GrandLineApp {
 
   async init() {
     this.renderAllMeta();
+    this.sunnyFx.start();
     await this.sprites.loadAll();
     this.renderAllMeta();
     window.addEventListener('resize', () => {
@@ -56,12 +72,54 @@ class GrandLineApp {
     const el = document.getElementById('toast');
     el.textContent = msg;
     el.classList.remove('hidden');
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = '';
     clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => el.classList.add('hidden'), 2300);
+    this._toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+  }
+
+  spawnFloatGain(container, xPct, yPct, text, color = '#fef08a') {
+    if (!container) return;
+    const el = document.createElement('div');
+    el.className = 'float-gain';
+    el.textContent = text;
+    el.style.left = `${xPct}%`;
+    el.style.top = `${yPct}%`;
+    el.style.color = color;
+    container.appendChild(el);
+    setTimeout(() => el.remove(), 1100);
+  }
+
+  animateNumber(elId, target, pillEl = null) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    const prev = this._numCache[elId];
+    this._numCache[elId] = target;
+    if (prev == null || prev === target) {
+      el.textContent = fmt(target);
+      return;
+    }
+    if (pillEl) {
+      pillEl.classList.remove('curr-pop');
+      void pillEl.offsetWidth;
+      pillEl.classList.add('curr-pop');
+    }
+    if (this._numRafs[elId]) cancelAnimationFrame(this._numRafs[elId]);
+    const start = performance.now();
+    const dur = 360;
+    const step = (now) => {
+      const p = Math.min(1, (now - start) / dur);
+      const ease = 1 - Math.pow(1 - p, 3);
+      el.textContent = fmt(prev + (target - prev) * ease);
+      if (p < 1) this._numRafs[elId] = requestAnimationFrame(step);
+    };
+    this._numRafs[elId] = requestAnimationFrame(step);
   }
 
   switchScreen(name) {
-    this.audio.click();
+    if (name !== this.currentScreen) this.audio.tabSwitch();
+    else this.audio.click();
     this.currentScreen = name;
 
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -77,8 +135,17 @@ class GrandLineApp {
       btn.classList.toggle('active', btn.dataset.nav === name);
     });
 
+    // Manage ambient canvas & live sprite loops cleanly so zero CPU is wasted off-screen
+    if (name === 'hub') this.sunnyFx.start();
+    else this.sunnyFx.stop();
+
+    if (name === 'gacha') this.gachaFx.start();
+    else this.gachaFx.stop();
+
+    if (name !== 'crew') this.stopCrewSpriteLoop();
+
     if (name === 'hub') this.renderHub();
-    if (name === 'gacha') this.renderGacha();
+    if (name === 'gacha') this.renderGacha(false);
     if (name === 'crew') this.renderCrew();
     if (name === 'bag') this.renderBag();
     if (name === 'shop') this.renderShop();
@@ -88,17 +155,28 @@ class GrandLineApp {
   renderAllMeta() {
     this.renderTopBar();
     this.renderHub();
-    this.renderGacha();
-    this.renderCrew();
+    this.renderGacha(false);
+    if (this.currentScreen === 'crew') this.renderCrew();
   }
 
   renderTopBar() {
     const st = this.storage.state;
     document.getElementById('top-level').textContent = st.playerLevel;
-    document.getElementById('top-power').textContent = fmt(this.storage.getTeamPower());
-    document.getElementById('top-stamina').textContent = `${st.stamina}/${st.maxStamina}`;
-    document.getElementById('top-gems').textContent = fmt(st.gems);
-    document.getElementById('top-berrys').textContent = fmt(st.berrys);
+    const powerEl = document.querySelector('.profile-power');
+    this.animateNumber('top-power', this.storage.getTeamPower(), powerEl);
+
+    const stamEl = document.getElementById('top-stamina');
+    const newStam = `${st.stamina}/${st.maxStamina}`;
+    if (stamEl.textContent && stamEl.textContent !== newStam) {
+      const pill = stamEl.closest('.curr-pill');
+      pill?.classList.remove('curr-pop');
+      void pill?.offsetWidth;
+      pill?.classList.add('curr-pop');
+    }
+    stamEl.textContent = newStam;
+
+    this.animateNumber('top-gems', st.gems, document.getElementById('top-gems')?.closest('.curr-pill'));
+    this.animateNumber('top-berrys', st.berrys, document.getElementById('top-berrys')?.closest('.curr-pill'));
     document.getElementById('btn-sound').textContent = this.audio.enabled ? '🔊' : '🔇';
   }
 
@@ -107,7 +185,7 @@ class GrandLineApp {
     this.renderTopBar();
     const st = this.storage.state;
     const grid = document.getElementById('hub-active-crew');
-    grid.innerHTML = st.activeCrew.map(id => {
+    grid.innerHTML = st.activeCrew.map((id, idx) => {
       const def = CHARACTERS[id];
       const prog = st.unlockedCrew[id];
       if (!def || !prog) return '';
@@ -117,7 +195,7 @@ class GrandLineApp {
         return rel ? `<div class="cc-relic-dot"><img src="${rel.icon}" alt="${rel.name}" /></div>` : '';
       }).join('');
       return `
-        <div class="crew-card rarity-${def.rarity}" data-open-crew="${id}">
+        <div class="crew-card rarity-${def.rarity}" style="--stagger:${idx}" data-open-crew="${id}">
           <span class="cc-stars">${starsStr}</span>
           <img class="portrait" src="${def.portrait}" alt="${def.name}" />
           <div class="cc-relics">${relicIcons}</div>
@@ -128,7 +206,7 @@ class GrandLineApp {
         </div>
       `;
     }).join('') + (st.activeCrew.length < 3 ? `
-      <div class="crew-card" style="border-style:dashed;border-color:#94a3b8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;text-align:center;" data-goto-gacha="1">
+      <div class="crew-card" style="--stagger:${st.activeCrew.length};border-style:dashed;border-color:#94a3b8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;text-align:center;" data-goto-gacha="1">
         <div style="font-size:24px;color:#fde047;">+</div>
         <div style="font-size:10px;font-weight:900;color:#cbd5e1;">RECRUTER<br/>UN PIRATE</div>
       </div>
@@ -152,15 +230,22 @@ class GrandLineApp {
     const bubble = document.getElementById('sunny-speech');
     bubble.textContent = text;
     bubble.classList.remove('hidden');
+    bubble.style.animation = 'none';
+    void bubble.offsetWidth;
+    bubble.style.animation = '';
     clearTimeout(this._speechTimer);
-    this._speechTimer = setTimeout(() => bubble.classList.add('hidden'), 2600);
+    this._speechTimer = setTimeout(() => bubble.classList.add('hidden'), 2700);
   }
 
   // ==================== STATE 2: GACHA ====================
-  renderGacha() {
+  renderGacha(animateSwap = false) {
     const st = this.storage.state;
-    document.getElementById('gacha-gems').textContent = fmt(st.gems);
-    document.getElementById('gacha-berrys').textContent = fmt(st.berrys);
+    this.animateNumber('gacha-gems', st.gems, document.getElementById('gacha-gems-pill'));
+    this.animateNumber('gacha-berrys', st.berrys, document.getElementById('gacha-berrys-pill'));
+
+    const isStandard = this.selectedBannerIdx === 1;
+    document.getElementById('screen-gacha').classList.toggle('theme-standard', isStandard);
+    this.gachaFx.setTheme(isStandard ? 'standard' : 'event');
 
     const tabs = document.getElementById('gacha-banner-tabs');
     tabs.innerHTML = BANNERS.map((b, i) => `
@@ -170,21 +255,36 @@ class GrandLineApp {
     `).join('');
     tabs.querySelectorAll('[data-banner]').forEach(btn => {
       btn.addEventListener('click', () => {
-        this.audio.click();
-        this.selectedBannerIdx = Number(btn.dataset.banner);
-        this.renderGacha();
+        const nextIdx = Number(btn.dataset.banner);
+        if (nextIdx === this.selectedBannerIdx) return;
+        this.audio.tabSwitch();
+        this.selectedBannerIdx = nextIdx;
+        this.renderGacha(true);
       });
     });
 
     const banner = BANNERS[this.selectedBannerIdx];
     const feat = CHARACTERS[banner.featuredId];
+    const frame = document.getElementById('gacha-wanted-frame');
+    if (animateSwap && frame) {
+      frame.classList.remove('banner-swap');
+      void frame.offsetWidth;
+      frame.classList.add('banner-swap');
+      setTimeout(() => frame.classList.remove('banner-swap'), 420);
+    }
+
+    document.getElementById('gacha-wanted-tag').textContent = this.selectedBannerIdx === 0
+      ? '🔥 ÉVÉNEMENT · TAUX x2 !'
+      : '⚓ RECRUTEMENT GRAND LINE';
+    document.getElementById('gacha-featured-bounty').textContent = `PRIME : ${feat.bounty} ฿`;
     document.getElementById('gacha-featured-img').src = feat.portrait;
     document.getElementById('gacha-featured-rarity').textContent = `${feat.rarity} ★★★★★`;
     document.getElementById('gacha-featured-name').textContent = feat.name.toUpperCase();
-    document.getElementById('gacha-featured-meta').textContent = `CLASSE : ${feat.role} · ÉLÉMENT : ${feat.element}`;
+    document.getElementById('gacha-featured-meta').textContent = `CLASSE : ${feat.role} · ${feat.element}`;
 
     document.getElementById('pity-text').textContent = `${st.pity} / ${st.maxPity}`;
     document.getElementById('pity-bar-fill').style.width = `${Math.min(100, (st.pity / st.maxPity) * 100)}%`;
+    document.getElementById('pity-box')?.classList.toggle('hot', st.pity >= 70);
   }
 
   performGachaPull(count) {
@@ -213,8 +313,7 @@ class GrandLineApp {
       }
       if (rarity !== 'R') gotSRorHigher = true;
 
-      let pool = rarity === 'SSR' ? banner.ssrPool : rarity === 'SR' ? banner.srPool : banner.rPool;
-      // Rate-up 55% for featured SSR!
+      const pool = rarity === 'SSR' ? banner.ssrPool : rarity === 'SR' ? banner.srPool : banner.rPool;
       let charId;
       if (rarity === 'SSR' && Math.random() < 0.55) {
         charId = banner.featuredId;
@@ -226,79 +325,317 @@ class GrandLineApp {
     }
     this.storage.save();
     this.renderTopBar();
-    this.renderGacha();
-    this.playSummonCinematic(results);
+    this.renderGacha(false);
+    this.playSummonCinematic(results, count);
   }
 
-  playSummonCinematic(results) {
+  clearSummonTimers() {
+    this._summonTimers.forEach(id => clearTimeout(id));
+    this._summonTimers = [];
+  }
+
+  triggerSummonFlash(isHaki = false) {
+    const fl = document.getElementById('summon-flash');
+    if (!fl) return;
+    fl.classList.remove('active', 'haki');
+    void fl.offsetWidth;
+    fl.classList.add(isHaki ? 'haki' : 'active');
+  }
+
+  playSummonCinematic(results, pullCount = 1) {
+    this.clearSummonTimers();
     const overlay = document.getElementById('overlay-summon');
     const stage = document.getElementById('summon-stage');
-    overlay.classList.remove('hidden');
+    const skipBtn = document.getElementById('btn-summon-skip');
 
     // Pick best pull to spotlight
     const rankOrder = { SSR: 3, SR: 2, R: 1 };
     const best = [...results].sort((a, b) => rankOrder[b.def.rarity] - rankOrder[a.def.rarity])[0];
-    const isSSR = best.def.rarity === 'SSR';
+    const bestRarity = best.def.rarity;
+    const isSSR = bestRarity === 'SSR';
 
-    this.audio.summonBurst(isSSR);
+    overlay.classList.remove('hidden', 'rarity-SSR', 'rarity-SR', 'rarity-R', 'shake-hard');
+    overlay.classList.add(`rarity-${bestRarity}`);
+    skipBtn.classList.remove('hidden');
 
-    // Phase 1: Tearing WANTED poster animation
-    stage.innerHTML = `
-      <div class="tear-poster">
-        <h2>WANTED</h2>
-        <p>${isSSR ? '⚡ HAKI DES ROIS DÉTECTÉ ! ⚡' : 'DÉCHIRURE DE L\'AFFICHE...'}</p>
-      </div>
-    `;
+    this.summonFx.start(bestRarity);
+    this.audio.summonCharge(isSSR);
 
-    // Phase 2: Reveal unlocked pirate card!
-    setTimeout(() => {
-      const stats = this.storage.getCharStats(best.charId);
-      const stars = '★'.repeat(RARITIES[best.def.rarity].stars);
+    let revealed = false;
+
+    const showRevealPhase = (skipped = false) => {
+      if (revealed) return;
+      revealed = true;
+      this.clearSummonTimers();
+      overlay.classList.remove('shake-hard');
+      skipBtn.classList.add('hidden');
+
+      this.summonFx.setPhase('reveal');
+      if (!skipped) this.triggerSummonFlash(false);
+      this.audio.summonReveal(bestRarity);
+
+      const renderSpotlight = (item, playAnim = true) => {
+        const stats = this.storage.getCharStats(item.charId);
+        const starCount = RARITIES[item.def.rarity].stars;
+        const starsHtml = Array.from({ length: starCount }, (_, i) =>
+          `<span class="reveal-star ${playAnim ? '' : 'lit'}" data-star-idx="${i}">★</span>`
+        ).join('');
+
+        return `
+          <div class="summon-reveal-card rarity-${item.def.rarity} ${playAnim && !skipped ? 'silhouette' : ''}" id="summon-reveal-card">
+            <div class="wanted-foil"></div>
+            <div class="reveal-stamp">${item.isNew ? '★ NOUVEAU !' : '+20 FRAGMENTS !'}</div>
+            <div class="wanted-bounty-ribbon">PRIME : ${item.def.bounty} ฿</div>
+            <img class="reveal-portrait" src="${item.def.portrait}" alt="${item.def.name}" />
+            <div class="wanted-info">
+              <div class="reveal-stars-row">
+                <span class="reveal-rarity-pill">${item.def.rarity}</span>
+                ${starsHtml}
+              </div>
+              <div class="wanted-name">${item.def.name.toUpperCase()}</div>
+              <div class="wanted-meta">
+                CLASSE : ${item.def.role} · ${item.def.element}<br/>
+                PUISSANCE : <b id="reveal-power-val" style="color:#fde047;">${playAnim && !skipped ? '0' : fmt(stats.power)}</b> ⚔️
+              </div>
+            </div>
+          </div>
+        `;
+      };
+
       const gridHtml = results.length > 1 ? `
-        <div class="summon-grid-10">
-          ${results.map(r => `
-            <div class="s10-tile ${r.def.rarity}">
+        <div class="summon-grid-10" id="summon-grid-10">
+          ${results.map((r, idx) => `
+            <div class="s10-tile ${r.def.rarity} ${r === best ? 'selected-tile' : ''} ${skipped ? 'flipped' : ''}" data-s10-idx="${idx}">
+              ${r.isNew ? '<span class="s10-new-dot">NEW</span>' : ''}
               <img src="${r.def.portrait}" alt="${r.def.name}" />
-              <span>${r.def.rarity} ${r.def.name.split(' ').pop()}</span>
+              <span>${r.def.rarity} ${(r.def.shortName || r.def.name).replace(' (Gear 2)', ' G2').replace(' (Wano)', ' Wano')}</span>
             </div>
           `).join('')}
         </div>
       ` : '';
 
+      const cost = pullCount === 10 ? 2700 : 300;
       stage.innerHTML = `
-        <div class="summon-reveal-card">
-          ${best.isNew ? '<div class="wanted-tag">NOUVEAU !</div>' : '<div class="wanted-tag">+20 FRAGMENTS !</div>'}
-          <img src="${best.def.portrait}" alt="${best.def.name}" />
-          <div class="wanted-info">
-            <div class="wanted-rarity">${best.def.rarity} ${stars}</div>
-            <div class="wanted-name">${best.def.name.toUpperCase()}</div>
-            <div class="wanted-meta">
-              CLASSE : ${best.def.role} · ${best.def.element}<br/>
-              PUISSANCE : ${fmt(stats.power)} ⚔️ · PRIME : ${best.def.bounty} ฿
-            </div>
-          </div>
-        </div>
+        <div id="summon-spotlight-wrap" style="width:100%;">${renderSpotlight(best, !skipped)}</div>
         ${gridHtml}
         <div class="summon-btns">
           <button class="btn-blue-sm" id="btn-summon-share">🔗 PARTAGER</button>
-          <button class="btn-confirm-gold" id="btn-summon-continue">CONTINUER</button>
+          <button class="btn-gold-sm" id="btn-summon-again">⚡ x${pullCount} (${fmt(cost)}💎)</button>
+          <button class="btn-confirm-gold btn-sheen" id="btn-summon-continue">CONTINUER</button>
         </div>
       `;
+
+      // Animate Silhouette -> Full Color + Sequential Star Drop + Power Roll-up
+      if (!skipped) {
+        const card = document.getElementById('summon-reveal-card');
+        this._summonTimers.push(setTimeout(() => {
+          card?.classList.remove('silhouette');
+          this.summonFx.burstCenter(bestRarity === 'SSR' ? '#fde047' : bestRarity === 'SR' ? '#c084fc' : '#38bdf8', 24);
+        }, 230));
+
+        const stars = stage.querySelectorAll('.reveal-star');
+        stars.forEach((stEl, idx) => {
+          this._summonTimers.push(setTimeout(() => {
+            stEl.classList.add('lit');
+            this.audio.summonStar(idx);
+            if (idx === stars.length - 1 && isSSR) {
+              this.summonFx.burstCenter('#fef08a', 26);
+            }
+          }, 300 + idx * 105));
+        });
+
+        // Smooth power counter roll-up
+        const bestStats = this.storage.getCharStats(best.charId);
+        const pwEl = document.getElementById('reveal-power-val');
+        const pwStart = performance.now();
+        const rollPw = (now) => {
+          if (!document.body.contains(pwEl)) return;
+          const p = Math.min(1, (now - pwStart) / 650);
+          pwEl.textContent = fmt(bestStats.power * (1 - Math.pow(1 - p, 3)));
+          if (p < 1) requestAnimationFrame(rollPw);
+        };
+        requestAnimationFrame(rollPw);
+
+        // Staggered 3D-Flip reveal for all 10 tiles
+        const tiles = stage.querySelectorAll('.s10-tile');
+        tiles.forEach((tile, idx) => {
+          this._summonTimers.push(setTimeout(() => {
+            tile.classList.add('flipped');
+            const isTileSSR = results[idx].def.rarity === 'SSR';
+            this.audio.cardFlip(isTileSSR);
+            if (isTileSSR) this.summonFx.burstCenter('#fde047', 12);
+          }, 420 + idx * 75));
+        });
+      }
+
+      // Click any tile in the x10 grid to inspect that pirate in the spotlight!
+      stage.querySelectorAll('.s10-tile').forEach(tile => {
+        tile.addEventListener('click', () => {
+          const idx = Number(tile.dataset.s10Idx);
+          const picked = results[idx];
+          if (!picked) return;
+          this.audio.cardFlip(picked.def.rarity === 'SSR');
+          stage.querySelectorAll('.s10-tile').forEach(t => t.classList.remove('selected-tile'));
+          tile.classList.add('selected-tile');
+          document.getElementById('summon-spotlight-wrap').innerHTML = renderSpotlight(picked, false);
+          this.summonFx.burstCenter(picked.def.rarity === 'SSR' ? '#fde047' : '#c084fc', 16);
+        });
+      });
 
       document.getElementById('btn-summon-share').addEventListener('click', () => {
         this.audio.click();
         this.toast(`Affiche WANTED de ${best.def.name} partagée !`);
       });
+      document.getElementById('btn-summon-again').addEventListener('click', () => {
+        this.audio.click();
+        this.performGachaPull(pullCount);
+      });
       document.getElementById('btn-summon-continue').addEventListener('click', () => {
         this.audio.click();
+        this.clearSummonTimers();
+        this.summonFx.stop();
         overlay.classList.add('hidden');
         this.renderAllMeta();
       });
-    }, 850);
+    };
+
+    skipBtn.onclick = () => {
+      this.audio.click();
+      showRevealPhase(true);
+    };
+
+    // Phase 1: Physical 2-Half Tearing WANTED Poster
+    const posterContent = `
+      <div class="wt-wanted-hd">WANTED</div>
+      <div class="wt-emblem">${isSSR ? '👑' : '☠️'}</div>
+      <div class="wt-dead-alive">DEAD OR ALIVE</div>
+    `;
+    stage.innerHTML = `
+      <div class="wanted-tear-wrap charging" id="wanted-tear-wrap">
+        <div class="wt-half wt-top">${posterContent}</div>
+        <div class="wt-half wt-bot">${posterContent}</div>
+        <div class="wt-crack"></div>
+      </div>
+      <div class="summon-phase-caption" id="summon-caption">⚡ INVOCATION SUR GRAND LINE...</div>
+    `;
+
+    const triggerTear = () => {
+      if (revealed) return;
+      const wrap = document.getElementById('wanted-tear-wrap');
+      if (!wrap || wrap.classList.contains('tearing')) return;
+      wrap.classList.remove('charging');
+      wrap.classList.add('tearing');
+      overlay.classList.add('shake-hard');
+      this.summonFx.setPhase('tear');
+      this.triggerSummonFlash(false);
+      this.audio.summonTear(isSSR);
+      const cap = document.getElementById('summon-caption');
+      if (cap) cap.textContent = '💥 DÉCHIRURE DE L\'AFFICHE WANTED !';
+
+      this._summonTimers.push(setTimeout(() => showRevealPhase(false), 480));
+    };
+
+    // Allow player to tap the poster to rip it early!
+    document.getElementById('wanted-tear-wrap')?.addEventListener('click', () => {
+      this.clearSummonTimers();
+      triggerTear();
+    });
+
+    if (isSSR) {
+      // Phase 2 (SSR Exclusive): Conqueror's Haki Surge & Crimson Lightning!
+      this._summonTimers.push(setTimeout(() => {
+        if (revealed) return;
+        overlay.classList.add('shake-hard');
+        document.getElementById('wanted-tear-wrap')?.classList.add('haki-glow');
+        const cap = document.getElementById('summon-caption');
+        if (cap) {
+          cap.className = 'summon-phase-caption haki';
+          cap.textContent = '⚡ HAKI DES ROIS DÉTECTÉ !! SSR GARANTI ! ⚡';
+        }
+        this.summonFx.setPhase('haki');
+        this.triggerSummonFlash(true);
+        this.audio.summonHakiCrack();
+      }, 520));
+
+      // Phase 3: Rip Poster Apart!
+      this._summonTimers.push(setTimeout(triggerTear, 1180));
+    } else {
+      // SR / R: Swift dramatic tear
+      this._summonTimers.push(setTimeout(triggerTear, 720));
+    }
   }
 
   // ==================== STATE 3: CREW MANAGEMENT ====================
-  renderCrew() {
+  stopCrewSpriteLoop() {
+    if (this._crewAnimRaf) cancelAnimationFrame(this._crewAnimRaf);
+    this._crewAnimRaf = null;
+  }
+
+  startCrewSpriteLoop(def) {
+    this.stopCrewSpriteLoop();
+    const canvas = document.getElementById('crew-sprite-canvas');
+    if (!canvas) return;
+    let last = performance.now();
+    const state = this._crewPreviewState;
+
+    const loop = (now) => {
+      if (this.currentScreen !== 'crew' || !document.body.contains(canvas)) {
+        this._crewAnimRaf = null;
+        return;
+      }
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      state.time += dt;
+      if (state.burstTimer > 0) {
+        state.burstTimer -= dt;
+        if (state.burstTimer <= 0) {
+          state.anim = 'idle';
+          state.time = 0;
+        }
+      }
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = 96;
+      const h = 112;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      // Rotating Haki pedestal aura under the pirate
+      const pulse = Math.sin(now * 0.005) * 3;
+      ctx.save();
+      ctx.strokeStyle = def.rarity === 'SSR' ? 'rgba(251, 191, 36, 0.55)' : 'rgba(192, 132, 252, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(w / 2, h - 18, 28 + pulse, 10 + pulse * 0.3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Golden burst ring on level-up / tap flex!
+      if (state.burstTimer > 0) {
+        const bp = 1 - Math.min(1, state.burstTimer / 1.15);
+        ctx.strokeStyle = `rgba(254, 240, 138, ${Math.max(0, 1 - bp)})`;
+        ctx.lineWidth = 3.5 * (1 - bp) + 1;
+        ctx.beginPath();
+        ctx.arc(w / 2, h - 42, 14 + bp * 44, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Draw real HD sprite live!
+      if (this.sprites.ready) {
+        const tint = def.alwaysGear2 ? '#fb7185' : (def.tint || null);
+        this.sprites.drawHero(ctx, def.spriteType, state.anim, state.time, w / 2, h - 18, 0, 1, 1.38, tint, 0);
+      }
+      this._crewAnimRaf = requestAnimationFrame(loop);
+    };
+    this._crewAnimRaf = requestAnimationFrame(loop);
+  }
+
+  renderCrew(justLeveled = false) {
     this.renderTopBar();
     const st = this.storage.state;
     const allIds = Object.keys(CHARACTERS);
@@ -326,38 +663,67 @@ class GrandLineApp {
       `;
     }).join('');
 
-    document.getElementById('crew-detail-card').innerHTML = `
+    const hpPct = Math.min(100, (stats.hp / 12000) * 100);
+    const atkPct = Math.min(100, (stats.atk / 2200) * 100);
+    const defPct = Math.min(100, (stats.def / 700) * 100);
+    const critPct = Math.min(100, (stats.crit / 75) * 100);
+
+    const detailEl = document.getElementById('crew-detail-card');
+    detailEl.innerHTML = `
       <div class="cd-top">
-        <img class="cd-portrait" src="${def.portrait}" alt="${def.name}" />
+        <div class="cd-sprite-stage rarity-${def.rarity}" id="crew-sprite-stage" title="Toucher pour animer">
+          <canvas id="crew-sprite-canvas"></canvas>
+          <span class="cd-tap-hint">⚡ TOUCHER</span>
+        </div>
         <div class="cd-info">
           <div class="cd-name">${def.name}</div>
           <div class="cd-sub">${def.rarity} ${'★'.repeat(Math.min(6, prog.stars))} · NIV. ${prog.level} · ${def.role}</div>
           <div class="cd-stats-grid">
-            <div class="stat-chip"><span>PV</span><b>${fmt(stats.hp)}</b></div>
-            <div class="stat-chip"><span>ATK</span><b>${fmt(stats.atk)}</b></div>
-            <div class="stat-chip"><span>DEF</span><b>${fmt(stats.def)}</b></div>
-            <div class="stat-chip"><span>CRIT</span><b>${stats.crit}%</b></div>
+            <div class="stat-chip"><div class="stat-chip-row"><span>PV</span><b>${fmt(stats.hp)}</b></div><div class="stat-bar-bg"><div class="stat-bar-fill hp" style="width:${hpPct}%"></div></div></div>
+            <div class="stat-chip"><div class="stat-chip-row"><span>ATK</span><b>${fmt(stats.atk)}</b></div><div class="stat-bar-bg"><div class="stat-bar-fill atk" style="width:${atkPct}%"></div></div></div>
+            <div class="stat-chip"><div class="stat-chip-row"><span>DEF</span><b>${fmt(stats.def)}</b></div><div class="stat-bar-bg"><div class="stat-bar-fill def" style="width:${defPct}%"></div></div></div>
+            <div class="stat-chip"><div class="stat-chip-row"><span>CRIT</span><b>${stats.crit}%</b></div><div class="stat-bar-bg"><div class="stat-bar-fill crit" style="width:${critPct}%"></div></div></div>
           </div>
           <div style="font-size:10px;color:#93c5fd;margin-top:5px;">
-            ⚡ Ultime : <b>${def.skills.ult.name}</b> · Puissance : <b>${fmt(stats.power)}</b>
+            ⚡ Ultime : <b>${def.skills.ult.name}</b> · Puissance : <b style="color:#fde047;">${fmt(stats.power)}</b>
           </div>
         </div>
       </div>
       <div class="cd-relic-row">${relicHtml}</div>
       <div class="cd-actions">
-        <button class="btn-gold-sm" id="btn-crew-lvup">⬆ NIV. +1 (${fmt(lvCost)} ฿)</button>
+        <button class="btn-gold-sm btn-sheen" id="btn-crew-lvup">⬆ NIV. +1 (${fmt(lvCost)} ฿)</button>
         <button class="${isActive ? 'btn-blue-sm' : 'btn-emerald-sm'}" id="btn-crew-toggle">
           ${isActive ? '✓ DANS L\'ÉQUIPE ACTIF' : '+ METTRE EN ÉQUIPE'}
         </button>
       </div>
     `;
 
+    if (justLeveled) {
+      detailEl.classList.remove('cd-lvup-flash');
+      void detailEl.offsetWidth;
+      detailEl.classList.add('cd-lvup-flash');
+      this._crewPreviewState = { anim: 'victory', time: 0, burstTimer: 1.15 };
+      this.spawnFloatGain(detailEl, 24, 24, `⬆ NIV. ${prog.level} !`, '#fde047');
+      this.spawnFloatGain(detailEl, 66, 36, `+${def.growth.hp} PV  +${def.growth.atk} ATK`, '#4ade80');
+    } else {
+      this._crewPreviewState = { anim: 'idle', time: 0, burstTimer: 0 };
+    }
+    this.startCrewSpriteLoop(def);
+
+    document.getElementById('crew-sprite-stage')?.addEventListener('click', () => {
+      const anims = ['attack', 'heavy', 'victory'];
+      const pick = anims[Math.floor(Math.random() * anims.length)];
+      this._crewPreviewState = { anim: pick, time: 0, burstTimer: 0.95 };
+      if (def.spriteType === 'zoro') this.audio.slash(false);
+      else this.audio.punch(false);
+    });
+
     document.getElementById('btn-crew-lvup').addEventListener('click', () => {
       const res = this.storage.levelUpCharacter(cid);
       if (res.ok) {
         this.audio.levelUp();
         this.toast(`${def.name} passe Niveau ${res.newLevel} !`);
-        this.renderCrew();
+        this.renderCrew(true);
       } else {
         this.toast(res.reason);
       }
@@ -366,7 +732,7 @@ class GrandLineApp {
     document.getElementById('btn-crew-toggle').addEventListener('click', () => {
       this.audio.click();
       this.storage.toggleActiveCrew(cid);
-      this.renderCrew();
+      this.renderCrew(false);
       this.renderHub();
     });
 
@@ -377,14 +743,14 @@ class GrandLineApp {
       });
     });
 
-    // Roster Grid
+    // Roster Grid with staggered animations
     const grid = document.getElementById('crew-roster-grid');
-    grid.innerHTML = allIds.map(id => {
+    grid.innerHTML = allIds.map((id, idx) => {
       const c = CHARACTERS[id];
       const p = st.unlockedCrew[id];
       const active = st.activeCrew.includes(id);
       return `
-        <div class="roster-tile ${id === cid ? 'selected' : ''} ${p ? '' : 'locked'}" data-select-crew="${id}">
+        <div class="roster-tile ${id === cid ? 'selected' : ''} ${p ? '' : 'locked'}" style="--stagger:${idx}" data-select-crew="${id}">
           ${active ? '<span class="rt-active-pill">ACTIF</span>' : ''}
           <img src="${c.portrait}" alt="${c.name}" />
           <div class="rt-name">${c.shortName || c.name.split(' ').pop()}</div>
@@ -402,7 +768,7 @@ class GrandLineApp {
         }
         this.audio.click();
         this.selectedCrewId = id;
-        this.renderCrew();
+        this.renderCrew(false);
       });
     });
   }
@@ -416,12 +782,12 @@ class GrandLineApp {
 
     list.innerHTML = `
       ${currentId ? '<button class="btn-blue-sm" data-pick-relic="">Retirer la relique équipée</button>' : ''}
-      ${st.ownedRelics.map(rid => {
+      ${st.ownedRelics.map((rid, idx) => {
         const r = RELICS.find(x => x.id === rid);
         if (!r) return '';
         const eq = rid === currentId;
         return `
-          <div class="item-row-card" style="cursor:pointer;${eq ? 'border-color:#fde047;' : ''}" data-pick-relic="${r.id}">
+          <div class="item-row-card" style="--stagger:${idx};cursor:pointer;${eq ? 'border-color:#fde047;' : ''}" data-pick-relic="${r.id}">
             <img src="${r.icon}" alt="${r.name}" />
             <div class="item-row-info">
               <div class="item-row-title">${r.name} <span style="color:#fde047">[${r.rarity}]</span></div>
@@ -438,7 +804,7 @@ class GrandLineApp {
         this.storage.equipRelic(charId, slotIdx, rid);
         this.audio.coin();
         overlay.classList.add('hidden');
-        this.renderCrew();
+        this.renderCrew(false);
         this.toast(rid ? 'Relique équipée !' : 'Relique retirée.');
       });
     });
@@ -446,27 +812,48 @@ class GrandLineApp {
   }
 
   // ==================== FORGE / SAC & BOUTIQUE ====================
+  showForgeCeremony(relic) {
+    const overlay = document.getElementById('overlay-summary');
+    document.getElementById('summary-content').innerHTML = `
+      <div class="forge-reveal-box">
+        <div class="summary-title" style="font-size:19px;">⚒️ RELIQUE FORGÉE !</div>
+        <div class="forge-icon-halo">
+          <img src="${relic.icon}" alt="${relic.name}" />
+        </div>
+        <div style="font-size:16px;font-weight:900;color:#fff;margin-top:4px;">${relic.name}</div>
+        <div style="font-size:11px;font-weight:900;color:#fde047;margin:2px 0 6px;">RARETÉ : ${relic.rarity}</div>
+        <div style="font-size:11px;color:#cbd5e1;margin-bottom:12px;">${relic.desc}</div>
+        <button class="btn-confirm-gold btn-sheen" id="btn-forge-ok" style="width:100%;">RÉCUPÉRER</button>
+      </div>
+    `;
+    document.getElementById('btn-forge-ok').addEventListener('click', () => {
+      this.audio.click();
+      overlay.classList.add('hidden');
+    });
+    overlay.classList.remove('hidden');
+  }
+
   renderBag() {
     this.renderTopBar();
     const st = this.storage.state;
     const lockedRelics = RELICS.filter(r => !st.ownedRelics.includes(r.id));
     document.getElementById('bag-content').innerHTML = `
-      <div class="item-row-card">
+      <div class="item-row-card" style="--stagger:0">
         <img src="assets/icons/chest_epic.png" alt="Forge" />
         <div class="item-row-info">
           <div class="item-row-title">FORGE D'USOPP : CRÉER UNE RELIQUE</div>
           <div class="item-row-desc">${lockedRelics.length ? `${lockedRelics.length} relique(s) encore à forger !` : 'Toutes les reliques sont déjà forgées !'}</div>
         </div>
-        <button class="btn-gold-sm" id="btn-forge-relic" ${lockedRelics.length ? '' : 'disabled'}>25 000 ฿</button>
+        <button class="btn-gold-sm btn-sheen" id="btn-forge-relic" ${lockedRelics.length ? '' : 'disabled'}>25 000 ฿</button>
       </div>
-      <div class="item-row-card">
+      <div class="item-row-card" style="--stagger:1">
         <img src="assets/icons/fruit_gomu.png" alt="Fruits" />
         <div class="item-row-info">
           <div class="item-row-title">Parchemins d'Entraînement · x${st.inventory.xpScrolls}</div>
           <div class="item-row-desc">Utilisés pour renforcer vos pirates dans l'onglet Équipage.</div>
         </div>
       </div>
-      <div class="item-row-card">
+      <div class="item-row-card" style="--stagger:2">
         <img src="assets/icons/chest_legend.png" alt="Stats" />
         <div class="item-row-info">
           <div class="item-row-title">Journal de Bord · ${st.stats.runsCompleted} Expéditions</div>
@@ -474,10 +861,10 @@ class GrandLineApp {
         </div>
       </div>
       <h3 style="font-size:12px;color:#fde047;margin-top:4px;">RELIQUES POSSÉDÉES (${st.ownedRelics.length}/${RELICS.length})</h3>
-      ${st.ownedRelics.map(rid => {
+      ${st.ownedRelics.map((rid, idx) => {
         const r = RELICS.find(x => x.id === rid);
         return r ? `
-          <div class="item-row-card">
+          <div class="item-row-card" style="--stagger:${idx + 3}">
             <img src="${r.icon}" alt="${r.name}" />
             <div class="item-row-info">
               <div class="item-row-title">${r.name} <span style="color:#fde047">[${r.rarity}]</span></div>
@@ -496,9 +883,9 @@ class GrandLineApp {
       const newRel = lockedRelics[Math.floor(Math.random() * lockedRelics.length)];
       st.ownedRelics.push(newRel.id);
       this.storage.save();
-      this.audio.levelUp();
-      this.toast(`Relique forgée : ${newRel.name} !`);
+      this.audio.forgeAnvil();
       this.renderBag();
+      this.showForgeCeremony(newRel);
     });
 
     document.getElementById('btn-reset-save')?.addEventListener('click', () => {
@@ -511,8 +898,8 @@ class GrandLineApp {
 
   renderShop() {
     this.renderTopBar();
-    document.getElementById('shop-content').innerHTML = SHOP_ITEMS.map(item => `
-      <div class="item-row-card">
+    document.getElementById('shop-content').innerHTML = SHOP_ITEMS.map((item, idx) => `
+      <div class="item-row-card" style="--stagger:${idx};position:relative;">
         <img src="${item.icon}" alt="${item.name}" />
         <div class="item-row-info">
           <div class="item-row-title">${item.name}</div>
@@ -534,23 +921,40 @@ class GrandLineApp {
         if (item.currency === 'gems') st.gems -= item.price;
         else st.berrys -= item.price;
 
-        if (item.type === 'stamina') st.stamina = Math.min(st.maxStamina, st.stamina + item.amount);
-        if (item.type === 'berrys') st.berrys += item.amount;
-        if (item.type === 'gems') st.gems += item.amount;
-        if (item.type === 'xp_scroll') st.inventory.xpScrolls += item.amount;
+        let gainLabel = '✓ ACHETÉ !';
+        if (item.type === 'stamina') {
+          st.stamina = Math.min(st.maxStamina, st.stamina + item.amount);
+          gainLabel = `+${item.amount} 🍖`;
+        }
+        if (item.type === 'berrys') {
+          st.berrys += item.amount;
+          gainLabel = `+${fmt(item.amount)} ฿`;
+        }
+        if (item.type === 'gems') {
+          st.gems += item.amount;
+          gainLabel = `+${fmt(item.amount)} 💎`;
+        }
+        if (item.type === 'xp_scroll') {
+          st.inventory.xpScrolls += item.amount;
+          gainLabel = `+${item.amount} 📜`;
+        }
         if (item.type === 'relic_box') {
           const locked = RELICS.filter(r => !st.ownedRelics.includes(r.id));
           if (locked.length) {
             const pick = locked[Math.floor(Math.random() * locked.length)];
             st.ownedRelics.push(pick.id);
-            this.toast(`Relique obtenue : ${pick.name} !`);
+            this.audio.forgeAnvil();
+            this.showForgeCeremony(pick);
           } else {
             st.berrys += 30000;
+            gainLabel = '+30 000 ฿';
             this.toast('Toutes reliques obtenues : +30 000 Berrys !');
           }
         } else {
           this.toast(`Acheté : ${item.name}`);
         }
+        const card = btn.closest('.item-row-card');
+        this.spawnFloatGain(card, 72, 25, gainLabel, '#4ade80');
         this.storage.save();
         this.audio.coin();
         this.renderTopBar();
@@ -565,8 +969,8 @@ class GrandLineApp {
     const list = document.getElementById('stage-list');
     const st = this.storage.state;
 
-    list.innerHTML = STAGES.map(s => `
-      <div class="stage-card ${st.selectedStage === s.id ? 'selected' : ''}" data-launch-stage="${s.id}">
+    list.innerHTML = STAGES.map((s, idx) => `
+      <div class="stage-card ${st.selectedStage === s.id ? 'selected' : ''}" style="--stagger:${idx}" data-launch-stage="${s.id}">
         <img class="stage-card-img" src="${s.mapImg}" alt="${s.name}" />
         <div class="stage-card-body">
           <div class="sc-top">
@@ -576,7 +980,7 @@ class GrandLineApp {
           <div class="sc-desc">${s.desc}</div>
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span style="font-size:10px;color:#fde68a;">Boss : <b>${s.bossName}</b> · +${fmt(s.rewardBerrys)} ฿</span>
-            <button class="btn-gold-sm" data-start-now="${s.id}">COMBATTRE ⚔️</button>
+            <button class="btn-gold-sm btn-sheen" data-start-now="${s.id}">COMBATTRE ⚔️</button>
           </div>
         </div>
       </div>
@@ -846,10 +1250,16 @@ class GrandLineApp {
       document.getElementById('overlay-relics').classList.add('hidden');
     });
 
-    // Interactive Thousand Sunny Deck Hotspots
+    // Interactive Thousand Sunny Deck Hotspots & Tap Sparkles
+    const sunnyVp = document.getElementById('sunny-viewport');
+    sunnyVp?.addEventListener('pointerdown', (e) => {
+      this.sunnyFx.spawnTapBurst(e.clientX, e.clientY, '#fef08a');
+    });
+
     document.querySelectorAll('[data-spot]').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
         const spot = btn.dataset.spot;
+        this.sunnyFx.spawnTapBurst(e.clientX, e.clientY, '#fde047');
         if (spot === 'kitchen') {
           if (!this.kitchenSnackUsed) {
             this.kitchenSnackUsed = true;
@@ -857,10 +1267,11 @@ class GrandLineApp {
             this.storage.save();
             this.audio.heal();
             this.renderTopBar();
-            this.showSpeech('🍖 Sanji : « Voici un festin de pirate ! +10 Endurance ! »');
+            this.spawnFloatGain(sunnyVp, 35, 28, '+10 🍖 ENDURANCE !', '#4ade80');
+            this.showSpeech('🍖 Cuisine : « Festin de pirate servi ! +10 Endurance ! »');
           } else {
             this.audio.click();
-            this.showSpeech('🍽️ Sanji : « L\'équipage a déjà bien mangé ! Cap sur Grand Line ! »');
+            this.showSpeech('🍽️ Cuisine : « L\'équipage a déjà fait le plein ! Cap sur Grand Line ! »');
           }
         } else if (spot === 'workshop') {
           this.switchScreen('bag');
@@ -873,12 +1284,24 @@ class GrandLineApp {
     const quotes = {
       luffy: '👒 Luffy : « Je serai le Roi des Pirates ! En avant vers Marineford ! »',
       zoro: '⚔️ Zoro : « Santoryu... Mes sabres ont soif de combat ! »',
-      chopper: '🩺 Chopper : « Ne t\'en fais pas, j\'ai préparé des Rumble Balls ! »',
+      chopper: '🩺 Pont du Sunny : « Toutes les voiles sont hissées, capitaine ! »',
     };
     document.querySelectorAll('[data-crew-talk]').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
         this.audio.click();
+        this.sunnyFx.spawnTapBurst(e.clientX, e.clientY, btn.dataset.crewTalk === 'zoro' ? '#4ade80' : '#fb7185');
         this.showSpeech(quotes[btn.dataset.crewTalk] || 'À l\'abordage !');
+      });
+    });
+
+    // Backdrop click closes Stage Select & Relic Picker cleanly
+    ['overlay-stages', 'overlay-relics'].forEach(id => {
+      const ov = document.getElementById(id);
+      ov?.addEventListener('click', (e) => {
+        if (e.target === ov) {
+          this.audio.click();
+          ov.classList.add('hidden');
+        }
       });
     });
 

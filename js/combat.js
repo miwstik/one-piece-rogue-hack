@@ -111,10 +111,10 @@ export class CombatEngine {
   isWalkable(x, y, ignoreProps = false) {
     // Center + compact isometric foot footprint so characters never clip water, walls, or props
     return this.pointWalkable(x, y, ignoreProps)
-      && this.pointWalkable(x - 14, y, ignoreProps)
-      && this.pointWalkable(x + 14, y, ignoreProps)
-      && this.pointWalkable(x, y - 8, ignoreProps)
-      && this.pointWalkable(x, y + 8, ignoreProps);
+      && this.pointWalkable(x - 16, y, ignoreProps)
+      && this.pointWalkable(x + 16, y, ignoreProps)
+      && this.pointWalkable(x, y - 14, ignoreProps)
+      && this.pointWalkable(x, y + 10, ignoreProps);
   }
 
   moveEntity(ent, dx, dy) {
@@ -129,8 +129,8 @@ export class CombatEngine {
     const step = Math.hypot(dx, dy);
     if (step > 0.05) {
       const isoDirs = [
-        [0.8944, 0.4472], [-0.8944, -0.4472],
-        [0.8944, -0.4472], [-0.8944, 0.4472],
+        [0.8671, 0.4981], [-0.8671, -0.4981],
+        [0.8671, -0.4981], [-0.8671, 0.4981],
         [1, 0], [-1, 0], [0, 1], [0, -1],
       ];
       let bestScore = 0.15;
